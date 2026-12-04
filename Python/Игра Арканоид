@@ -1,0 +1,191 @@
+import random
+import tkinter as tk
+
+WIDTH = 640
+HEIGHT = 520
+PADDLE_W = 100
+PADDLE_H = 14
+BALL_R = 8
+ROWS = 5
+COLS = 10
+BRICK_H = 22
+BRICK_GAP = 4
+BRICK_TOP = 55
+
+ROW_COLORS = ["#e74c3c", "#e67e22", "#f1c40f", "#2ecc71", "#3498db"]
+
+
+class Arkanoid:
+    def __init__(self, root: tk.Tk) -> None:
+        self.root = root
+        self.root.title("Арканоид")
+        self.root.resizable(False, False)
+
+        self.canvas = tk.Canvas(
+            root, width=WIDTH, height=HEIGHT, bg="#161822", highlightthickness=0
+        )
+        self.canvas.pack()
+
+        self.keys: set[str] = set()
+        self.root.bind("<KeyPress>", self._on_key_down)
+        self.root.bind("<KeyRelease>", self._on_key_up)
+        self.canvas.bind("<Motion>", self._on_mouse_move)
+
+        self.reset_game()
+        self._loop()
+
+    def reset_game(self) -> None:
+        self.canvas.delete("all")
+        self.score = 0
+        self.lives = 3
+        self.running = True
+
+        # Панель статуса
+        self.hud = self.canvas.create_text(
+            WIDTH // 2,
+            24,
+            fill="#ecf0f1",
+            font=("Arial", 14, "bold"),
+            text=self._hud_text(),
+        )
+
+        # Платформа
+        px = (WIDTH - PADDLE_W) / 2
+        py = HEIGHT - 36
+        self.paddle = self.canvas.create_rectangle(
+            px, py, px + PADDLE_W, py + PADDLE_H, fill="#00d2d3", outline=""
+        )
+
+        # Мяч
+        bx, by = WIDTH / 2, py - BALL_R - 2
+        self.ball = self.canvas.create_oval(
+            bx - BALL_R, by - BALL_R, bx + BALL_R, by + BALL_R,
+            fill="#ffffff", outline=""
+        )
+        self.dx = random.choice([-4.0, 4.0])
+        self.dy = -4.5
+
+        # Кирпичи
+        self.bricks: list[int] = []
+        brick_w = (WIDTH - BRICK_GAP * (COLS + 1)) / COLS
+        for r in range(ROWS):
+            for c in range(COLS):
+                x1 = BRICK_GAP + c * (brick_w + BRICK_GAP)
+                y1 = BRICK_TOP + r * (BRICK_H + BRICK_GAP)
+                brick = self.canvas.create_rectangle(
+                    x1, y1, x1 + brick_w, y1 + BRICK_H,
+                    fill=ROW_COLORS[r % len(ROW_COLORS)], outline=""
+                )
+                self.bricks.append(brick)
+
+    def _hud_text(self) -> str:
+        return f"Счёт: {self.score}     Жизни: {'♥ ' * self.lives}"
+
+    def _on_key_down(self, event: tk.Event) -> None:
+        self.keys.add(event.keysym)
+        if event.keysym == "space" and not self.running:
+            self.reset_game()
+
+    def _on_key_up(self, event: tk.Event) -> None:
+        self.keys.discard(event.keysym)
+
+    def _on_mouse_move(self, event: tk.Event) -> None:
+        if not self.running:
+            return
+        x1, y1, x2, y2 = self.canvas.coords(self.paddle)
+        half = (x2 - x1) / 2
+        cx = max(half, min(WIDTH - half, event.x))
+        self.canvas.coords(self.paddle, cx - half, y1, cx + half, y2)
+
+    def _move_paddle_keyboard(self) -> None:
+        step = 8
+        x1, _, x2, _ = self.canvas.coords(self.paddle)
+        if "Left" in self.keys and x1 > 0:
+            self.canvas.move(self.paddle, -min(step, x1), 0)
+        if "Right" in self.keys and x2 < WIDTH:
+            self.canvas.move(self.paddle, min(step, WIDTH - x2), 0)
+
+    def _update_ball(self) -> None:
+        self.canvas.move(self.ball, self.dx, self.dy)
+        bx1, by1, bx2, by2 = self.canvas.coords(self.ball)
+        bcx = (bx1 + bx2) / 2
+
+        # Отскок от стен и потолка
+        if bx1 <= 0:
+            self.dx = abs(self.dx)
+        elif bx2 >= WIDTH:
+            self.dx = -abs(self.dx)
+        if by1 <= 42:
+            self.dy = abs(self.dy)
+
+        # Падение вниз — потеря жизни
+        if by2 >= HEIGHT:
+            self.lives -= 1
+            self.canvas.itemconfig(self.hud, text=self._hud_text())
+            if self.lives <= 0:
+                self._end_game("ИГРА ОКОНЧЕНА")
+                return
+            px1, py1, px2, _ = self.canvas.coords(self.paddle)
+            pcx = (px1 + px2) / 2
+            self.canvas.coords(
+                self.ball,
+                pcx - BALL_R, py1 - 2 * BALL_R - 2,
+                pcx + BALL_R, py1 - 2,
+            )
+            self.dx = random.choice([-4.0, 4.0])
+            self.dy = -4.5
+            return
+
+        # Отскок от платформы (угол зависит от точки попадания)
+        px1, py1, px2, py2 = self.canvas.coords(self.paddle)
+        if self.dy > 0 and bx2 >= px1 and bx1 <= px2 and by2 >= py1 and by1 <= py2:
+            hit_offset = (bcx - (px1 + px2) / 2) / (PADDLE_W / 2)
+            self.dx = max(-6.5, min(6.5, hit_offset * 5.5))
+            self.dy = -abs(self.dy)
+
+        # Столкновение с кирпичами
+        for brick in list(self.bricks):
+            kx1, ky1, kx2, ky2 = self.canvas.coords(brick)
+            if bx2 >= kx1 and bx1 <= kx2 and by2 >= ky1 and by1 <= ky2:
+                self.canvas.delete(brick)
+                self.bricks.remove(brick)
+                self.score += 10
+                self.canvas.itemconfig(self.hud, text=self._hud_text())
+
+                # Определяем сторону удара (верх/низ или лево/право)
+                overlap_x = min(bx2 - kx1, kx2 - bx1)
+                overlap_y = min(by2 - ky1, ky2 - by1)
+                if overlap_x < overlap_y:
+                    self.dx = -self.dx
+                else:
+                    self.dy = -self.dy
+
+                # Небольшое ускорение мяча со временем
+                self.dy *= 1.01
+                break
+
+        if not self.bricks:
+            self._end_game("ПОБЕДА!")
+
+    def _end_game(self, title: str) -> None:
+        self.running = False
+        self.canvas.create_text(
+            WIDTH // 2,
+            HEIGHT // 2,
+            fill="#ffffff",
+            font=("Arial", 24, "bold"),
+            text=f"{title}\nСчёт: {self.score}\n\nНажмите Пробел для новой игры",
+            justify="center",
+        )
+
+    def _loop(self) -> None:
+        if self.running:
+            self._move_paddle_keyboard()
+            self._update_ball()
+        self.root.after(16, self._loop)  # ~60 FPS
+
+
+if __name__ == "__main__":
+    root = tk.Tk()
+    Arkanoid(root)
+    root.mainloop()
