@@ -1,0 +1,1305 @@
+import json
+import math
+import os
+import random
+import time
+import tkinter as tk
+
+WIDTH = 960
+HEIGHT = 720
+FPS = 60
+SAVE_FILE = "neon_records.json"
+
+DIFFICULTIES = {
+    "easy": {
+        "name": "EASY",
+        "color": "#2ed573",
+        "desc": "Спокойный темп\n• Меньше врагов\n• Слабый урон\n• Медленные пули",
+        "player_hp": 150,
+        "enemy_hp_mult": 0.75,
+        "enemy_speed_mult": 0.8,
+        "enemy_dmg_mult": 0.6,
+        "spawn_count_mult": 0.75,
+        "spawn_rate_mult": 1.35,
+        "wave_scale": 0.09,
+        "boss_every": 5,
+        "shooter_chance": 0.0,
+        "meteors": False,
+    },
+    "middle": {
+        "name": "MIDDLE",
+        "color": "#ffa502",
+        "desc": "Сбалансированно\n• Стандартные волны\n• Появляются стрелки\n• Боссы каждые 4 волны",
+        "player_hp": 100,
+        "enemy_hp_mult": 1.15,
+        "enemy_speed_mult": 1.05,
+        "enemy_dmg_mult": 1.0,
+        "spawn_count_mult": 1.15,
+        "spawn_rate_mult": 0.9,
+        "wave_scale": 0.16,
+        "boss_every": 4,
+        "shooter_chance": 0.22,
+        "meteors": False,
+    },
+    "hard": {
+        "name": "HARD",
+        "color": "#ff4757",
+        "desc": "Высокая сложность\n• Орды быстрых врагов\n• Танки с 1 волны\n• Боссы каждые 3 волны",
+        "player_hp": 85,
+        "enemy_hp_mult": 1.65,
+        "enemy_speed_mult": 1.3,
+        "enemy_dmg_mult": 1.55,
+        "spawn_count_mult": 1.7,
+        "spawn_rate_mult": 0.55,
+        "wave_scale": 0.24,
+        "boss_every": 3,
+        "shooter_chance": 0.35,
+        "meteors": False,
+    },
+    "nightmare": {
+        "name": "NIGHTMARE",
+        "color": "#d63031",
+        "desc": "КОШМАР\n• Метеоритные дожди\n• Элитные боссы\n• Смертельный урон x2",
+        "player_hp": 75,
+        "enemy_hp_mult": 2.1,
+        "enemy_speed_mult": 1.48,
+        "enemy_dmg_mult": 2.0,
+        "spawn_count_mult": 2.1,
+        "spawn_rate_mult": 0.42,
+        "wave_scale": 0.32,
+        "boss_every": 2,
+        "shooter_chance": 0.42,
+        "meteors": True,
+    },
+}
+
+
+class Particle:
+    def __init__(self, x, y, vx, vy, color, size, life):
+        self.x = x
+        self.y = y
+        self.vx = vx
+        self.vy = vy
+        self.color = color
+        self.size = size
+        self.life = life
+        self.max_life = life
+
+
+class Bullet:
+    def __init__(self, x, y, angle, speed, damage, color, radius=4, piercing=0, homing=False):
+        self.x = x
+        self.y = y
+        self.angle = angle
+        self.speed = speed
+        self.vx = math.cos(angle) * speed
+        self.vy = math.sin(angle) * speed
+        self.damage = damage
+        self.color = color
+        self.radius = radius
+        self.piercing = piercing
+        self.homing = homing
+        self.life = 3.5
+        self.hit_ids = set()
+
+
+class LaserBeam:
+    def __init__(self, x1, y1, x2, y2, color="#ff6b81"):
+        self.x1 = x1
+        self.y1 = y1
+        self.x2 = x2
+        self.y2 = y2
+        self.color = color
+        self.life = 0.14
+        self.max_life = 0.14
+
+
+class Meteor:
+    def __init__(self, x, y):
+        self.x = x
+        self.y = y
+        self.radius = random.randint(36, 54)
+        self.timer = 1.6
+        self.max_timer = 1.6
+
+
+class Enemy:
+    def __init__(self, eid, x, y, kind, wave, diff_cfg):
+        self.id = eid
+        self.x = x
+        self.y = y
+        self.kind = kind
+        scale = (1 + (wave - 1) * diff_cfg["wave_scale"]) * diff_cfg["enemy_hp_mult"]
+        spd_mult = diff_cfg["enemy_speed_mult"]
+
+        if kind == "chaser":
+            self.radius = 15
+            self.hp = max(10, int(30 * scale))
+            self.speed = (2.4 + min(1.8, wave * 0.08)) * spd_mult
+            self.color = "#ff4757"
+            self.score = 15
+        elif kind == "dasher":
+            self.radius = 12
+            self.hp = max(10, int(22 * scale))
+            self.speed = (4.2 + min(2.2, wave * 0.1)) * spd_mult
+            self.color = "#ffa502"
+            self.score = 25
+        elif kind == "shooter":
+            self.radius = 16
+            self.hp = max(15, int(38 * scale))
+            self.speed = (2.0 + min(1.2, wave * 0.05)) * spd_mult
+            self.color = "#1e90ff"
+            self.score = 35
+        elif kind == "tank":
+            self.radius = 25
+            self.hp = max(30, int(115 * scale))
+            self.speed = (1.3 + min(0.9, wave * 0.04)) * spd_mult
+            self.color = "#a55eea"
+            self.score = 55
+        elif kind == "boss":
+            self.radius = 48
+            self.hp = max(250, int(850 * scale))
+            self.speed = 1.15 * spd_mult
+            self.color = "#ff2e63"
+            self.score = 450
+
+        self.max_hp = self.hp
+        self.hit_flash = 0
+        self.shoot_timer = random.uniform(0.8, 2.0)
+
+
+class EnemyBullet:
+    def __init__(self, x, y, angle, speed):
+        self.x = x
+        self.y = y
+        self.vx = math.cos(angle) * speed
+        self.vy = math.sin(angle) * speed
+        self.radius = 6
+
+
+class Game:
+    def __init__(self, root):
+        self.root = root
+        self.root.title("NEON OVERDRIVE — Ultimate Edition")
+        self.root.resizable(False, False)
+
+        self.canvas = tk.Canvas(
+            root, width=WIDTH, height=HEIGHT, bg="#090a14", highlightthickness=0
+        )
+        self.canvas.pack()
+
+        self.keys = set()
+        self.mouse_x = WIDTH // 2
+        self.mouse_y = HEIGHT // 2
+        self.mouse_down = False
+
+        self.stars = [
+            (
+                random.randint(0, WIDTH),
+                random.randint(0, HEIGHT),
+                random.uniform(0.3, 1.5),
+                random.choice(["#2f3542", "#57606f", "#747d8c"]),
+            )
+            for _ in range(100)
+        ]
+
+        self.difficulty = "middle"
+        self.coop_mode = False
+        self.high_scores = self.load_scores()
+        self.upgrade_choices = []
+
+        self.bind_events()
+        self.reset_game("middle")
+        self.state = "START"
+        self.last_time = time.perf_counter()
+        self.loop()
+
+    def load_scores(self):
+        default = {"easy": 0, "middle": 0, "hard": 0, "nightmare": 0}
+        if os.path.exists(SAVE_FILE):
+            try:
+                with open(SAVE_FILE, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                    default.update(data)
+            except Exception:
+                pass
+        return default
+
+    def save_scores(self):
+        try:
+            with open(SAVE_FILE, "w", encoding="utf-8") as f:
+                json.dump(self.high_scores, f, indent=2)
+        except Exception:
+            pass
+
+    def bind_events(self):
+        self.root.bind("<KeyPress>", self.on_key_down)
+        self.root.bind("<KeyRelease>", self.on_key_up)
+        self.canvas.bind("<Motion>", self.on_mouse_move)
+        self.canvas.bind("<ButtonPress-1>", self.on_mouse_press)
+        self.canvas.bind("<ButtonRelease-1>", self.on_mouse_release)
+
+    def start_with_difficulty(self, diff_key):
+        self.reset_game(diff_key)
+        self.state = "PLAYING"
+
+    def on_key_down(self, event):
+        key = event.keysym.lower()
+        self.keys.add(key)
+
+        if self.state == "START":
+            if key == "1":
+                self.start_with_difficulty("easy")
+            elif key == "2":
+                self.start_with_difficulty("middle")
+            elif key == "3":
+                self.start_with_difficulty("hard")
+            elif key == "4":
+                self.start_with_difficulty("nightmare")
+            elif key == "c":
+                self.coop_mode = not self.coop_mode
+        elif self.state == "GAMEOVER":
+            if key == "return":
+                self.start_with_difficulty(self.difficulty)
+            elif key == "m":
+                self.state = "START"
+        elif self.state == "UPGRADE" and key in ("1", "2", "3"):
+            idx = int(key) - 1
+            if idx < len(self.upgrade_choices):
+                self.apply_upgrade(self.upgrade_choices[idx])
+        elif self.state == "PLAYING":
+            if key == "space":
+                self.trigger_dash()
+            elif key == "e":
+                self.trigger_nova()
+
+    def on_key_up(self, event):
+        key = event.keysym.lower()
+        self.keys.discard(key)
+
+    def on_mouse_move(self, event):
+        self.mouse_x = event.x
+        self.mouse_y = event.y
+
+    def on_mouse_press(self, event):
+        self.mouse_down = True
+        if self.state == "START":
+            if abs(event.x - WIDTH // 2) < 190 and abs(event.y - 220) < 18:
+                self.coop_mode = not self.coop_mode
+                return
+
+            diff_keys = ["easy", "middle", "hard", "nightmare"]
+            for idx, d_key in enumerate(diff_keys):
+                cx = WIDTH // 2 + (idx - 1.5) * 215
+                cy = HEIGHT // 2 + 70
+                if abs(event.x - cx) < 96 and abs(event.y - cy) < 140:
+                    self.start_with_difficulty(d_key)
+                    break
+        elif self.state == "UPGRADE":
+            for idx in range(3):
+                cx = WIDTH // 2 + (idx - 1) * 270
+                cy = HEIGHT // 2 + 20
+                if abs(event.x - cx) < 115 and abs(event.y - cy) < 130:
+                    self.apply_upgrade(self.upgrade_choices[idx])
+                    break
+
+    def on_mouse_release(self, event):
+        self.mouse_down = False
+
+    def reset_game(self, diff_key):
+        self.difficulty = diff_key
+        cfg = DIFFICULTIES[diff_key]
+
+        base_hp = cfg["player_hp"]
+        self.max_hp = base_hp
+
+        # Игрок 1 (WASD + Мышь)
+        self.px = WIDTH / 2 - (45 if self.coop_mode else 0)
+        self.py = HEIGHT / 2
+        self.p_radius = 16
+        self.hp1 = base_hp
+        self.alive1 = True
+        self.invuln1 = 0.0
+
+        # Игрок 2 (Стрелки + автонаведение)
+        self.p2x = WIDTH / 2 + 45
+        self.p2y = HEIGHT / 2
+        self.hp2 = base_hp if self.coop_mode else 0
+        self.alive2 = self.coop_mode
+        self.invuln2 = 0.0
+        self.p2_angle = 0.0
+        self.p2_fire_cd = 0.0
+
+        self.speed = 4.6
+        self.damage = 16
+        self.fire_rate = 0.18
+        self.fire_cd = 0.0
+        self.multishot = 1
+        self.piercing = 0
+        self.bullet_speed = 11.0
+
+        self.missile_level = 0
+        self.missile_cd = 0.0
+        self.laser_level = 0
+        self.laser_cd = 0.0
+        self.drones = 0
+        self.drone_angle = 0.0
+        self.drone_fire_cd = 0.0
+        self.vampirism = 0
+        self.kill_counter = 0
+
+        self.dash_cd = 0.0
+        self.dash_max_cd = 2.1
+        self.dash_timer = 0.0
+        self.dash_vx = 0.0
+        self.dash_vy = 0.0
+
+        self.nova_energy = 100
+        self.nova_max = 100
+
+        self.score = 0
+        self.combo = 1
+        self.combo_timer = 0.0
+        self.wave = 1
+        self.enemies_to_spawn = 0
+        self.spawn_timer = 0.0
+        self.meteor_timer = 6.0
+        self.enemy_counter = 0
+
+        self.bullets = []
+        self.enemy_bullets = []
+        self.enemies = []
+        self.particles = []
+        self.lasers = []
+        self.meteors = []
+        self.shake = 0.0
+
+        self.start_wave(1)
+
+    def start_wave(self, wave_num):
+        self.wave = wave_num
+        cfg = DIFFICULTIES[self.difficulty]
+        base_count = 6 + wave_num * 3
+        if self.coop_mode:
+            base_count = int(base_count * 1.35)
+        self.enemies_to_spawn = max(4, int(base_count * cfg["spawn_count_mult"]))
+        self.spawn_timer = 0.25
+
+        if wave_num % cfg["boss_every"] == 0:
+            self.spawn_enemy("boss")
+            if self.difficulty in ("hard", "nightmare") and wave_num >= 4:
+                self.spawn_enemy("boss")
+
+    def spawn_enemy(self, forced_kind=None):
+        cfg = DIFFICULTIES[self.difficulty]
+        side = random.choice(["top", "bottom", "left", "right"])
+        if side == "top":
+            x, y = random.randint(0, WIDTH), -30
+        elif side == "bottom":
+            x, y = random.randint(0, WIDTH), HEIGHT + 30
+        elif side == "left":
+            x, y = -30, random.randint(0, HEIGHT)
+        else:
+            x, y = WIDTH + 30, random.randint(0, HEIGHT)
+
+        if forced_kind:
+            kind = forced_kind
+        else:
+            r = random.random()
+            min_tank_wave = 1 if self.difficulty in ("hard", "nightmare") else 3
+            min_dash_wave = 1 if self.difficulty in ("hard", "nightmare") else 2
+
+            if self.wave >= min_tank_wave and r < (0.28 if self.difficulty in ("hard", "nightmare") else 0.20):
+                kind = "tank"
+            elif r < (0.28 if self.difficulty in ("hard", "nightmare") else 0.20) + cfg["shooter_chance"]:
+                kind = "shooter"
+            elif self.wave >= min_dash_wave and r < 0.72:
+                kind = "dasher"
+            else:
+                kind = "chaser"
+
+        self.enemy_counter += 1
+        self.enemies.append(Enemy(self.enemy_counter, x, y, kind, self.wave, cfg))
+
+    def get_nearest_enemy(self, x, y):
+        best = None
+        best_dist = 999999
+        for e in self.enemies:
+            d = math.hypot(e.x - x, e.y - y)
+            if d < best_dist:
+                best_dist = d
+                best = e
+        return best
+
+    def trigger_dash(self):
+        if not self.alive1 or self.dash_cd > 0:
+            return
+        dx = ("d" in self.keys) - ("a" in self.keys)
+        dy = ("s" in self.keys) - ("w" in self.keys)
+
+        if dx == 0 and dy == 0:
+            angle = math.atan2(self.mouse_y - self.py, self.mouse_x - self.px)
+            dx, dy = math.cos(angle), math.sin(angle)
+        else:
+            length = math.hypot(dx, dy)
+            dx /= length
+            dy /= length
+
+        self.dash_vx = dx * 15
+        self.dash_vy = dy * 15
+        self.dash_timer = 0.14
+        self.dash_cd = self.dash_max_cd
+        self.invuln1 = 0.28
+        self.spawn_particles(self.px, self.py, "#00f2fe", 14, speed=4)
+
+    def trigger_nova(self):
+        if self.nova_energy < self.nova_max:
+            return
+        self.nova_energy = 0
+        self.shake = 10.0
+
+        origins = []
+        if self.alive1:
+            origins.append((self.px, self.py))
+            self.spawn_particles(self.px, self.py, "#38bdf8", 40, speed=8)
+        if self.coop_mode and self.alive2:
+            origins.append((self.p2x, self.p2y))
+            self.spawn_particles(self.p2x, self.p2y, "#7bed9f", 40, speed=8)
+
+        for ox, oy in origins:
+            for i in range(24):
+                angle = (2 * math.pi / 24) * i
+                self.bullets.append(
+                    Bullet(
+                        ox,
+                        oy,
+                        angle,
+                        12.0,
+                        self.damage * 2,
+                        "#38bdf8",
+                        radius=6,
+                        piercing=2,
+                    )
+                )
+        self.enemy_bullets.clear()
+
+    def fire_laser(self, sx, sy, angle):
+        end_x = sx + math.cos(angle) * 1100
+        end_y = sy + math.sin(angle) * 1100
+        self.lasers.append(LaserBeam(sx, sy, end_x, end_y))
+
+        laser_dmg = int(self.damage * (1.2 + self.laser_level * 0.45))
+        dx = math.cos(angle)
+        dy = math.sin(angle)
+
+        for e in self.enemies[:]:
+            vx = e.x - sx
+            vy = e.y - sy
+            proj = vx * dx + vy * dy
+            if proj > 0:
+                perp = abs(vx * dy - vy * dx)
+                if perp <= e.radius + 10:
+                    e.hp -= laser_dmg
+                    e.hit_flash = 0.1
+                    self.spawn_particles(e.x, e.y, "#ff6b81", 6, speed=3)
+                    if e.hp <= 0:
+                        self.kill_enemy(e)
+
+    def spawn_particles(self, x, y, color, count, speed=3.5):
+        for _ in range(count):
+            ang = random.uniform(0, 2 * math.pi)
+            spd = random.uniform(0.8, speed)
+            self.particles.append(
+                Particle(
+                    x,
+                    y,
+                    math.cos(ang) * spd,
+                    math.sin(ang) * spd,
+                    color,
+                    random.uniform(2, 5),
+                    random.uniform(0.2, 0.55),
+                )
+            )
+
+    def generate_upgrades(self):
+        pool = [
+            ("Мульти-выстрел", "+1 ствол к основной пушке", "#38bdf8", "multishot"),
+            ("Плазменный урон", "+25% к урону всего оружия", "#ff4757", "damage"),
+            ("Скорострельность", "+20% к скорости стрельбы", "#ffa502", "firerate"),
+            ("Пробитие", "Пули пробивают +1 врага насквозь", "#a55eea", "piercing"),
+            ("Самонаводящиеся ракеты", "Выпускает залп ракет по целям", "#ff7f50", "missile"),
+            ("Импульсный лазер", "Мощный луч, прожигающий строй", "#ff6b81", "laser"),
+            ("Орбитальный дрон", "+1 дрон: стреляет и сбивает пули", "#7bed9f", "drone"),
+            ("Вампиризм", "Лечит +5 HP за каждые 10 убийств", "#eb4d4b", "vamp"),
+            ("Форсаж двигателей", "+15% к скорости полёта", "#2ed573", "speed"),
+            ("Ремонт и броня", "+30 макс. HP и полное лечение", "#1e90ff", "heal"),
+        ]
+        self.upgrade_choices = random.sample(pool, 3)
+
+    def apply_upgrade(self, choice):
+        kind = choice[3]
+        if kind == "multishot":
+            self.multishot = min(7, self.multishot + 1)
+        elif kind == "damage":
+            self.damage = int(self.damage * 1.25) + 2
+        elif kind == "firerate":
+            self.fire_rate = max(0.06, self.fire_rate * 0.8)
+        elif kind == "piercing":
+            self.piercing += 1
+        elif kind == "missile":
+            self.missile_level += 1
+        elif kind == "laser":
+            self.laser_level += 1
+        elif kind == "drone":
+            self.drones = min(5, self.drones + 1)
+        elif kind == "vamp":
+            self.vampirism += 5
+        elif kind == "speed":
+            self.speed = min(8.5, self.speed * 1.15)
+        elif kind == "heal":
+            self.max_hp += 30
+            if self.alive1:
+                self.hp1 = self.max_hp
+            if self.coop_mode and self.alive2:
+                self.hp2 = self.max_hp
+
+        # Небольшое лечение живым после волны
+        if self.alive1:
+            self.hp1 = min(self.max_hp, self.hp1 + 15)
+        if self.coop_mode and self.alive2:
+            self.hp2 = min(self.max_hp, self.hp2 + 15)
+
+        # Воскрешение павшего напарника с 50% HP при переходе на новую волну
+        if self.coop_mode:
+            if not self.alive1:
+                self.alive1 = True
+                self.hp1 = max(25, self.max_hp // 2)
+                self.invuln1 = 2.0
+                self.px, self.py = self.p2x - 30, self.p2y
+                self.spawn_particles(self.px, self.py, "#00f2fe", 25, speed=5)
+            elif not self.alive2:
+                self.alive2 = True
+                self.hp2 = max(25, self.max_hp // 2)
+                self.invuln2 = 2.0
+                self.p2x, self.p2y = self.px + 30, self.py
+                self.spawn_particles(self.p2x, self.p2y, "#7bed9f", 25, speed=5)
+
+        self.state = "PLAYING"
+        self.start_wave(self.wave + 1)
+
+    def update(self, dt):
+        if self.state != "PLAYING":
+            return
+
+        cfg = DIFFICULTIES[self.difficulty]
+        self.fire_cd = max(0.0, self.fire_cd - dt)
+        self.p2_fire_cd = max(0.0, self.p2_fire_cd - dt)
+        self.missile_cd = max(0.0, self.missile_cd - dt)
+        self.laser_cd = max(0.0, self.laser_cd - dt)
+        self.drone_fire_cd = max(0.0, self.drone_fire_cd - dt)
+        self.dash_cd = max(0.0, self.dash_cd - dt)
+        self.invuln1 = max(0.0, self.invuln1 - dt)
+        self.invuln2 = max(0.0, self.invuln2 - dt)
+        self.shake = max(0.0, self.shake - dt * 25)
+        self.drone_angle += dt * 2.6
+
+        if self.combo > 1:
+            self.combo_timer -= dt
+            if self.combo_timer <= 0:
+                self.combo = 1
+
+        # Движение Игрока 1 (WASD)
+        if self.alive1:
+            if self.dash_timer > 0:
+                self.dash_timer -= dt
+                self.px += self.dash_vx
+                self.py += self.dash_vy
+                self.spawn_particles(self.px, self.py, "#00f2fe", 2, speed=1.5)
+            else:
+                dx = ("d" in self.keys) - ("a" in self.keys)
+                dy = ("s" in self.keys) - ("w" in self.keys)
+                if not self.coop_mode:
+                    dx += ("right" in self.keys) - ("left" in self.keys)
+                    dy += ("down" in self.keys) - ("up" in self.keys)
+                if dx != 0 or dy != 0:
+                    length = math.hypot(dx, dy)
+                    self.px += (dx / length) * self.speed
+                    self.py += (dy / length) * self.speed
+
+            self.px = max(self.p_radius, min(WIDTH - self.p_radius, self.px))
+            self.py = max(self.p_radius, min(HEIGHT - self.p_radius, self.py))
+
+            # Стрельба Игрока 1
+            aim_angle = math.atan2(self.mouse_y - self.py, self.mouse_x - self.px)
+            if (self.mouse_down or "j" in self.keys) and self.fire_cd <= 0:
+                self.fire_cd = self.fire_rate
+                spread = 0.11
+                start_angle = aim_angle - spread * (self.multishot - 1) / 2
+                for i in range(self.multishot):
+                    ang = start_angle + i * spread
+                    self.bullets.append(
+                        Bullet(
+                            self.px + math.cos(ang) * 20,
+                            self.py + math.sin(ang) * 20,
+                            ang,
+                            self.bullet_speed,
+                            self.damage,
+                            "#00f2fe",
+                            piercing=self.piercing,
+                        )
+                    )
+
+        # Движение и автострельба Игрока 2 (Стрелки)
+        if self.coop_mode and self.alive2:
+            dx2 = ("right" in self.keys) - ("left" in self.keys)
+            dy2 = ("down" in self.keys) - ("up" in self.keys)
+            if dx2 != 0 or dy2 != 0:
+                length = math.hypot(dx2, dy2)
+                self.p2x += (dx2 / length) * self.speed
+                self.p2y += (dy2 / length) * self.speed
+            self.p2x = max(self.p_radius, min(WIDTH - self.p_radius, self.p2x))
+            self.p2y = max(self.p_radius, min(HEIGHT - self.p_radius, self.p2y))
+
+            target2 = self.get_nearest_enemy(self.p2x, self.p2y)
+            if target2:
+                self.p2_angle = math.atan2(target2.y - self.p2y, target2.x - self.p2x)
+                if self.p2_fire_cd <= 0:
+                    self.p2_fire_cd = self.fire_rate * 1.05
+                    self.bullets.append(
+                        Bullet(
+                            self.p2x + math.cos(self.p2_angle) * 20,
+                            self.p2y + math.sin(self.p2_angle) * 20,
+                            self.p2_angle,
+                            self.bullet_speed,
+                            int(self.damage * 0.9),
+                            "#7bed9f",
+                            piercing=self.piercing,
+                        )
+                    )
+
+        # Опорный живой корабль для спец-оружия и дронов
+        anchor_x = self.px if self.alive1 else self.p2x
+        anchor_y = self.py if self.alive1 else self.p2y
+        anchor_ang = (
+            math.atan2(self.mouse_y - self.py, self.mouse_x - self.px)
+            if self.alive1
+            else self.p2_angle
+        )
+
+        # Самонаводящиеся ракеты
+        if self.missile_level > 0 and self.missile_cd <= 0 and len(self.enemies) > 0:
+            self.missile_cd = max(0.7, 2.2 - self.missile_level * 0.25)
+            count = 1 + (self.missile_level // 2)
+            for _ in range(count):
+                ang = anchor_ang + random.uniform(-0.8, 0.8)
+                self.bullets.append(
+                    Bullet(
+                        anchor_x,
+                        anchor_y,
+                        ang,
+                        7.5,
+                        int(self.damage * 1.6),
+                        "#ff7f50",
+                        radius=6,
+                        homing=True,
+                    )
+                )
+
+        # Импульсный лазер
+        if self.laser_level > 0 and self.laser_cd <= 0 and (self.mouse_down or len(self.enemies) > 0):
+            self.laser_cd = max(0.85, 2.4 - self.laser_level * 0.25)
+            self.fire_laser(anchor_x, anchor_y, anchor_ang)
+
+        # Орбитальные дроны
+        if self.drones > 0:
+            shoot_now = self.drone_fire_cd <= 0 and len(self.enemies) > 0
+            if shoot_now:
+                self.drone_fire_cd = 0.65
+            for i in range(self.drones):
+                ang = self.drone_angle + (2 * math.pi / self.drones) * i
+                dx = anchor_x + math.cos(ang) * 44
+                dy = anchor_y + math.sin(ang) * 44
+                for eb in self.enemy_bullets[:]:
+                    if math.hypot(eb.x - dx, eb.y - dy) < eb.radius + 10:
+                        self.enemy_bullets.remove(eb)
+                        self.spawn_particles(eb.x, eb.y, "#7bed9f", 5, speed=2)
+                if shoot_now:
+                    t = self.get_nearest_enemy(dx, dy)
+                    if t:
+                        tang = math.atan2(t.y - dy, t.x - dx)
+                        self.bullets.append(
+                            Bullet(dx, dy, tang, 9.5, max(8, self.damage // 2), "#7bed9f", radius=3)
+                        )
+
+        # Метеоритный дождь в режиме Nightmare
+        if cfg["meteors"]:
+            self.meteor_timer -= dt
+            if self.meteor_timer <= 0:
+                self.meteor_timer = random.uniform(4.5, 7.5)
+                for _ in range(random.randint(2, 3)):
+                    mx = random.randint(70, WIDTH - 70)
+                    my = random.randint(90, HEIGHT - 70)
+                    self.meteors.append(Meteor(mx, my))
+
+        for m in self.meteors[:]:
+            m.timer -= dt
+            if m.timer <= 0:
+                self.meteors.remove(m)
+                self.shake = max(self.shake, 12.0)
+                self.spawn_particles(m.x, m.y, "#ff7f50", 35, speed=7)
+                if self.alive1 and math.hypot(self.px - m.x, self.py - m.y) < m.radius + self.p_radius:
+                    self.damage_player(1, 35)
+                if self.coop_mode and self.alive2 and math.hypot(self.p2x - m.x, self.p2y - m.y) < m.radius + self.p_radius:
+                    self.damage_player(2, 35)
+                for e in self.enemies[:]:
+                    if math.hypot(e.x - m.x, e.y - m.y) < m.radius + e.radius:
+                        e.hp -= 120
+                        if e.hp <= 0:
+                            self.kill_enemy(e)
+
+        # Спавн врагов волны
+        if self.enemies_to_spawn > 0:
+            self.spawn_timer -= dt
+            if self.spawn_timer <= 0:
+                self.spawn_enemy()
+                self.enemies_to_spawn -= 1
+                base_delay = max(0.22, 0.85 - self.wave * 0.04)
+                self.spawn_timer = base_delay * cfg["spawn_rate_mult"]
+        elif len(self.enemies) == 0 and self.state == "PLAYING":
+            self.generate_upgrades()
+            self.state = "UPGRADE"
+            return
+
+        # Пули игрока
+        for b in self.bullets[:]:
+            b.life -= dt
+            if b.homing and len(self.enemies) > 0:
+                target = self.get_nearest_enemy(b.x, b.y)
+                if target:
+                    desired = math.atan2(target.y - b.y, target.x - b.x)
+                    diff = (desired - b.angle + math.pi) % (2 * math.pi) - math.pi
+                    b.angle += max(-0.14, min(0.14, diff))
+                    b.vx = math.cos(b.angle) * b.speed
+                    b.vy = math.sin(b.angle) * b.speed
+
+            b.x += b.vx
+            b.y += b.vy
+            if b.life <= 0 or b.x < -30 or b.x > WIDTH + 30 or b.y < -30 or b.y > HEIGHT + 30:
+                self.bullets.remove(b)
+
+        # Пули врагов
+        for eb in self.enemy_bullets[:]:
+            eb.x += eb.vx
+            eb.y += eb.vy
+            if eb.x < -20 or eb.x > WIDTH + 20 or eb.y < -20 or eb.y > HEIGHT + 20:
+                self.enemy_bullets.remove(eb)
+                continue
+
+            if self.alive1 and math.hypot(eb.x - self.px, eb.y - self.py) < eb.radius + self.p_radius:
+                self.enemy_bullets.remove(eb)
+                self.damage_player(1, int(14 * cfg["enemy_dmg_mult"]))
+            elif self.coop_mode and self.alive2 and math.hypot(eb.x - self.p2x, eb.y - self.p2y) < eb.radius + self.p_radius:
+                self.enemy_bullets.remove(eb)
+                self.damage_player(2, int(14 * cfg["enemy_dmg_mult"]))
+
+        # Обновление врагов
+        bullet_spd = 4.6 * cfg["enemy_speed_mult"]
+        for e in self.enemies[:]:
+            e.hit_flash = max(0.0, e.hit_flash - dt)
+
+            # Выбор ближайшего живого игрока
+            targets = []
+            if self.alive1:
+                targets.append((self.px, self.py))
+            if self.coop_mode and self.alive2:
+                targets.append((self.p2x, self.p2y))
+
+            if not targets:
+                break
+
+            tx, ty = min(targets, key=lambda pos: math.hypot(pos[0] - e.x, pos[1] - e.y))
+            dist = math.hypot(tx - e.x, ty - e.y)
+            ang = math.atan2(ty - e.y, tx - e.x)
+
+            if e.kind == "shooter" and dist < 240:
+                strafe = ang + math.pi / 2
+                e.x += math.cos(strafe) * e.speed * 0.7
+                e.y += math.sin(strafe) * e.speed * 0.7
+            else:
+                e.x += math.cos(ang) * e.speed
+                e.y += math.sin(ang) * e.speed
+
+            if e.kind == "shooter":
+                e.shoot_timer -= dt
+                if e.shoot_timer <= 0:
+                    e.shoot_timer = 2.1 if self.difficulty not in ("hard", "nightmare") else 1.4
+                    self.enemy_bullets.append(EnemyBullet(e.x, e.y, ang, bullet_spd))
+
+            elif e.kind == "boss":
+                e.shoot_timer -= dt
+                if e.shoot_timer <= 0:
+                    e.shoot_timer = 1.75 if self.difficulty not in ("hard", "nightmare") else 1.2
+                    offsets = (
+                        (-0.45, -0.3, -0.15, 0, 0.15, 0.3, 0.45)
+                        if self.difficulty in ("hard", "nightmare")
+                        else (-0.35, -0.17, 0, 0.17, 0.35)
+                    )
+                    for offset in offsets:
+                        self.enemy_bullets.append(
+                            EnemyBullet(e.x, e.y, ang + offset, bullet_spd * 1.05)
+                        )
+
+            # Попадания пуль игрока
+            for b in self.bullets[:]:
+                if e.id in b.hit_ids:
+                    continue
+                if math.hypot(b.x - e.x, b.y - e.y) < e.radius + b.radius:
+                    e.hp -= b.damage
+                    e.hit_flash = 0.08
+                    b.hit_ids.add(e.id)
+                    self.spawn_particles(b.x, b.y, b.color, 4, speed=2.5)
+
+                    if b.piercing > 0:
+                        b.piercing -= 1
+                    else:
+                        if b in self.bullets:
+                            self.bullets.remove(b)
+
+                    if e.hp <= 0:
+                        self.kill_enemy(e)
+                        break
+
+            # Столкновение врага с игроками
+            if e in self.enemies:
+                base_dmg = 35 if e.kind == "boss" else 20
+                dmg = int(base_dmg * cfg["enemy_dmg_mult"])
+
+                if self.alive1 and math.hypot(e.x - self.px, e.y - self.py) < e.radius + self.p_radius:
+                    self.damage_player(1, dmg)
+                    if e.kind != "boss":
+                        self.kill_enemy(e, give_score=False)
+                elif self.coop_mode and self.alive2 and math.hypot(e.x - self.p2x, e.y - self.p2y) < e.radius + self.p_radius:
+                    self.damage_player(2, dmg)
+                    if e.kind != "boss":
+                        self.kill_enemy(e, give_score=False)
+
+        # Частицы и лазеры
+        for p in self.particles[:]:
+            p.x += p.vx
+            p.y += p.vy
+            p.life -= dt
+            if p.life <= 0:
+                self.particles.remove(p)
+
+        for l in self.lasers[:]:
+            l.life -= dt
+            if l.life <= 0:
+                self.lasers.remove(l)
+
+    def kill_enemy(self, e, give_score=True):
+        if e in self.enemies:
+            self.enemies.remove(e)
+        self.spawn_particles(e.x, e.y, e.color, 18 if e.kind != "boss" else 50, speed=5)
+        self.shake = max(self.shake, 4.0 if e.kind != "boss" else 12.0)
+
+        if give_score:
+            self.kill_counter += 1
+            if self.vampirism > 0 and self.kill_counter % 10 == 0:
+                if self.alive1:
+                    self.hp1 = min(self.max_hp, self.hp1 + self.vampirism)
+                    self.spawn_particles(self.px, self.py, "#2ed573", 10, speed=3)
+                if self.coop_mode and self.alive2:
+                    self.hp2 = min(self.max_hp, self.hp2 + self.vampirism)
+                    self.spawn_particles(self.p2x, self.p2y, "#2ed573", 10, speed=3)
+
+            diff_bonus = {"easy": 1.0, "middle": 1.25, "hard": 1.6, "nightmare": 2.2}[self.difficulty]
+            self.score += int(e.score * self.combo * diff_bonus)
+            self.combo = min(10, self.combo + 1)
+            self.combo_timer = 3.0
+            self.nova_energy = min(self.nova_max, self.nova_energy + 8)
+            if self.score > self.high_scores[self.difficulty]:
+                self.high_scores[self.difficulty] = self.score
+                self.save_scores()
+
+    def damage_player(self, player_num, amount):
+        dmg = max(1, amount)
+        if player_num == 1:
+            if not self.alive1 or self.invuln1 > 0:
+                return
+            self.hp1 -= dmg
+            self.invuln1 = 0.65
+            self.combo = 1
+            self.shake = 8.0
+            self.spawn_particles(self.px, self.py, "#ff4757", 15, speed=4)
+            if self.hp1 <= 0:
+                self.hp1 = 0
+                self.alive1 = False
+                self.spawn_particles(self.px, self.py, "#00f2fe", 40, speed=6)
+                self.shake = 12.0
+        elif player_num == 2:
+            if not self.alive2 or self.invuln2 > 0:
+                return
+            self.hp2 -= dmg
+            self.invuln2 = 0.65
+            self.combo = 1
+            self.shake = 8.0
+            self.spawn_particles(self.p2x, self.p2y, "#ff4757", 15, speed=4)
+            if self.hp2 <= 0:
+                self.hp2 = 0
+                self.alive2 = False
+                self.spawn_particles(self.p2x, self.p2y, "#7bed9f", 40, speed=6)
+                self.shake = 12.0
+
+        # Конец игры только когда оба игрока мертвы
+        if not self.alive1 and not self.alive2:
+            self.save_scores()
+            self.state = "GAMEOVER"
+
+    def draw_ship(self, x, y, ang, color, ox, oy):
+        nose = (x + math.cos(ang) * 22 + ox, y + math.sin(ang) * 22 + oy)
+        left_wing = (x + math.cos(ang + 2.45) * 18 + ox, y + math.sin(ang + 2.45) * 18 + oy)
+        right_wing = (x + math.cos(ang - 2.45) * 18 + ox, y + math.sin(ang - 2.45) * 18 + oy)
+        self.canvas.create_polygon(nose, left_wing, right_wing, fill=color, outline="#ffffff", width=2)
+
+    def draw(self):
+        self.canvas.delete("all")
+
+        ox = random.uniform(-self.shake, self.shake) if self.shake > 0 else 0
+        oy = random.uniform(-self.shake, self.shake) if self.shake > 0 else 0
+
+        for sx, sy, sr, scol in self.stars:
+            self.canvas.create_oval(
+                sx - sr + ox, sy - sr + oy, sx + sr + ox, sy + sr + oy, fill=scol, outline=""
+            )
+
+        for m in self.meteors:
+            progress = 1.0 - (m.timer / m.max_timer)
+            inner_r = m.radius * progress
+            self.canvas.create_oval(
+                m.x - m.radius + ox,
+                m.y - m.radius + oy,
+                m.x + m.radius + ox,
+                m.y + m.radius + oy,
+                outline="#ff4757",
+                width=2,
+                dash=(4, 4),
+            )
+            self.canvas.create_oval(
+                m.x - inner_r + ox,
+                m.y - inner_r + oy,
+                m.x + inner_r + ox,
+                m.y + inner_r + oy,
+                fill="#ff4757",
+                stipple="gray25",
+                outline="",
+            )
+
+        for p in self.particles:
+            r = p.size * (p.life / p.max_life)
+            self.canvas.create_oval(
+                p.x - r + ox, p.y - r + oy, p.x + r + ox, p.y + r + oy, fill=p.color, outline=""
+            )
+
+        for l in self.lasers:
+            w = max(1, int(8 * (l.life / l.max_life)))
+            self.canvas.create_line(
+                l.x1 + ox, l.y1 + oy, l.x2 + ox, l.y2 + oy, fill=l.color, width=w
+            )
+            self.canvas.create_line(
+                l.x1 + ox, l.y1 + oy, l.x2 + ox, l.y2 + oy, fill="#ffffff", width=max(1, w // 3)
+            )
+
+        for b in self.bullets:
+            self.canvas.create_oval(
+                b.x - b.radius + ox,
+                b.y - b.radius + oy,
+                b.x + b.radius + ox,
+                b.y + b.radius + oy,
+                fill=b.color,
+                outline="#ffffff",
+            )
+
+        for eb in self.enemy_bullets:
+            self.canvas.create_oval(
+                eb.x - eb.radius + ox,
+                eb.y - eb.radius + oy,
+                eb.x + eb.radius + ox,
+                eb.y + eb.radius + oy,
+                fill="#ff2e63",
+                outline="#ffd32a",
+                width=2,
+            )
+
+        for e in self.enemies:
+            col = "#ffffff" if e.hit_flash > 0 else e.color
+            self.canvas.create_oval(
+                e.x - e.radius + ox,
+                e.y - e.radius + oy,
+                e.x + e.radius + ox,
+                e.y + e.radius + oy,
+                fill=col,
+                outline="#ffffff",
+                width=2,
+            )
+            if e.kind in ("tank", "boss") and e.hp < e.max_hp:
+                bw = e.radius * 2
+                ratio = max(0, e.hp / e.max_hp)
+                self.canvas.create_rectangle(
+                    e.x - e.radius + ox,
+                    e.y - e.radius - 10 + oy,
+                    e.x + e.radius + ox,
+                    e.y - e.radius - 5 + oy,
+                    fill="#2f3542",
+                    outline="",
+                )
+                self.canvas.create_rectangle(
+                    e.x - e.radius + ox,
+                    e.y - e.radius - 10 + oy,
+                    e.x - e.radius + bw * ratio + ox,
+                    e.y - e.radius - 5 + oy,
+                    fill="#2ed573",
+                    outline="",
+                )
+
+        # Корабли и дроны
+        if self.state != "GAMEOVER":
+            if self.alive1 and not (self.invuln1 > 0 and int(self.invuln1 * 20) % 2 == 0):
+                ang1 = math.atan2(self.mouse_y - self.py, self.mouse_x - self.px)
+                self.draw_ship(self.px, self.py, ang1, "#00f2fe", ox, oy)
+            if self.coop_mode and self.alive2 and not (self.invuln2 > 0 and int(self.invuln2 * 20) % 2 == 0):
+                self.draw_ship(self.p2x, self.p2y, self.p2_angle, "#7bed9f", ox, oy)
+
+            if self.drones > 0 and (self.alive1 or self.alive2):
+                anchor_x = self.px if self.alive1 else self.p2x
+                anchor_y = self.py if self.alive1 else self.p2y
+                for i in range(self.drones):
+                    ang = self.drone_angle + (2 * math.pi / self.drones) * i
+                    dx = anchor_x + math.cos(ang) * 44 + ox
+                    dy = anchor_y + math.sin(ang) * 44 + oy
+                    self.canvas.create_oval(
+                        dx - 6, dy - 6, dx + 6, dy + 6, fill="#7bed9f", outline="#ffffff", width=1
+                    )
+
+        if self.alive1:
+            self.canvas.create_oval(
+                self.mouse_x - 8,
+                self.mouse_y - 8,
+                self.mouse_x + 8,
+                self.mouse_y + 8,
+                outline="#00f2fe",
+                width=1,
+            )
+
+        self.draw_hud()
+
+        if self.state == "START":
+            self.draw_start_screen()
+        elif self.state == "UPGRADE":
+            self.draw_upgrade_screen()
+        elif self.state == "GAMEOVER":
+            cfg = DIFFICULTIES[self.difficulty]
+            self.draw_overlay(
+                "КОРАБЛИ УНИЧТОЖЕНЫ" if self.coop_mode else "КОРАБЛЬ УНИЧТОЖЕН",
+                f"Сложность: {cfg['name']}   |   Счёт: {self.score}   |   Волна: {self.wave}\n\n"
+                f"ENTER — сыграть снова на {cfg['name']}\n"
+                f"M — выбрать другую сложность",
+                "#ff4757",
+            )
+
+    def draw_hud(self):
+        cfg = DIFFICULTIES[self.difficulty]
+
+        # Полоска HP Игрока 1
+        self.canvas.create_rectangle(20, 18, 230, 35, fill="#1e272e", outline="#57606f")
+        hp1_w = 210 * (self.hp1 / self.max_hp)
+        self.canvas.create_rectangle(20, 18, 20 + hp1_w, 35, fill="#00a8ff", outline="")
+        p1_label = f"P1 HP: {self.hp1}/{self.max_hp}" if self.alive1 else "P1: УНИЧТОЖЕН"
+        self.canvas.create_text(
+            125, 26, text=p1_label, fill="white", font=("Consolas", 9, "bold")
+        )
+
+        # Полоска HP Игрока 2 (в кооперативе) и смещение полоски ульты
+        nova_y = 40
+        if self.coop_mode:
+            self.canvas.create_rectangle(20, 40, 230, 57, fill="#1e272e", outline="#57606f")
+            hp2_w = 210 * (self.hp2 / self.max_hp)
+            self.canvas.create_rectangle(20, 40, 20 + hp2_w, 57, fill="#2ed573", outline="")
+            p2_label = f"P2 HP: {self.hp2}/{self.max_hp}" if self.alive2 else "P2: УНИЧТОЖЕН"
+            self.canvas.create_text(
+                125, 48, text=p2_label, fill="white", font=("Consolas", 9, "bold")
+            )
+            nova_y = 62
+
+        # Полоска ульты
+        self.canvas.create_rectangle(20, nova_y, 230, nova_y + 14, fill="#1e272e", outline="#57606f")
+        nova_w = 210 * (self.nova_energy / self.nova_max)
+        nova_col = "#00f2fe" if self.nova_energy >= self.nova_max else "#3742fa"
+        self.canvas.create_rectangle(20, nova_y, 20 + nova_w, nova_y + 14, fill=nova_col, outline="")
+        nova_label = "УЛЬТА ГОТОВА [E]" if self.nova_energy >= self.nova_max else "ЗАРЯД УЛЬТЫ"
+        self.canvas.create_text(
+            125, nova_y + 7, text=nova_label, fill="white", font=("Consolas", 8, "bold")
+        )
+
+        # Волна и сложность
+        mode_tag = " [CO-OP]" if self.coop_mode else ""
+        self.canvas.create_text(
+            WIDTH // 2,
+            24,
+            text=f"ВОЛНА {self.wave}",
+            fill="#ffa502",
+            font=("Consolas", 18, "bold"),
+        )
+        self.canvas.create_text(
+            WIDTH // 2,
+            46,
+            text=f"РЕЖИМ: {cfg['name']}{mode_tag}",
+            fill=cfg["color"],
+            font=("Consolas", 11, "bold"),
+        )
+
+        # Счёт и рекорд
+        self.canvas.create_text(
+            WIDTH - 20,
+            24,
+            anchor="e",
+            text=f"СЧЁТ: {self.score}  (x{self.combo})",
+            fill="#ffffff",
+            font=("Consolas", 14, "bold"),
+        )
+        self.canvas.create_text(
+            WIDTH - 20,
+            46,
+            anchor="e",
+            text=f"РЕКОРД ({cfg['name']}): {self.high_scores[self.difficulty]}",
+            fill="#a4b0be",
+            font=("Consolas", 11),
+        )
+
+    def draw_start_screen(self):
+        self.canvas.create_rectangle(
+            30, 85, WIDTH - 30, HEIGHT - 70, fill="#0d101d", outline="#00f2fe", width=2
+        )
+        self.canvas.create_text(
+            WIDTH // 2, 130, text="NEON OVERDRIVE", fill="#00f2fe", font=("Consolas", 32, "bold")
+        )
+        self.canvas.create_text(
+            WIDTH // 2,
+            172,
+            text="P1: WASD + ЛКМ  |  ПРОБЕЛ — рывок  |  E — ульта  |  P2 (Co-op): Стрелки",
+            fill="#a4b0be",
+            font=("Consolas", 11),
+        )
+
+        coop_text = "КООПЕРАТИВ (2 ИГРОКА): ВКЛ [C]" if self.coop_mode else "КООПЕРАТИВ (2 ИГРОКА): ВЫКЛ [C]"
+        coop_col = "#7bed9f" if self.coop_mode else "#747d8c"
+        self.canvas.create_rectangle(
+            WIDTH // 2 - 190, 202, WIDTH // 2 + 190, 238, fill="#161b2e", outline=coop_col, width=2
+        )
+        self.canvas.create_text(
+            WIDTH // 2, 220, text=coop_text, fill=coop_col, font=("Consolas", 12, "bold")
+        )
+
+        diff_keys = ["easy", "middle", "hard", "nightmare"]
+        for idx, d_key in enumerate(diff_keys):
+            cfg = DIFFICULTIES[d_key]
+            cx = WIDTH // 2 + (idx - 1.5) * 215
+            cy = HEIGHT // 2 + 70
+
+            self.canvas.create_rectangle(
+                cx - 96, cy - 140, cx + 96, cy + 140, fill="#161b2e", outline=cfg["color"], width=2
+            )
+            self.canvas.create_text(
+                cx, cy - 105, text=f"[{idx + 1}] {cfg['name']}", fill=cfg["color"], font=("Consolas", 14, "bold")
+            )
+            self.canvas.create_text(
+                cx,
+                cy - 5,
+                text=cfg["desc"],
+                fill="#dfe4ea",
+                font=("Consolas", 9),
+                width=175,
+                justify="left",
+            )
+            self.canvas.create_text(
+                cx,
+                cy + 112,
+                text=f"Рекорд: {self.high_scores[d_key]}",
+                fill=cfg["color"],
+                font=("Consolas", 10, "bold"),
+            )
+
+    def draw_overlay(self, title, subtitle, title_color):
+        self.canvas.create_rectangle(
+            140, 210, WIDTH - 140, HEIGHT - 210, fill="#111424", outline=title_color, width=2
+        )
+        self.canvas.create_text(
+            WIDTH // 2, 275, text=title, fill=title_color, font=("Consolas", 28, "bold")
+        )
+        self.canvas.create_text(
+            WIDTH // 2,
+            385,
+            text=subtitle,
+            fill="#dfe4ea",
+            font=("Consolas", 13),
+            justify="center",
+        )
+
+    def draw_upgrade_screen(self):
+        self.canvas.create_rectangle(
+            40, 140, WIDTH - 40, HEIGHT - 140, fill="#0d101d", outline="#ffa502", width=2
+        )
+        revive_hint = ""
+        if self.coop_mode and (not self.alive1 or not self.alive2):
+            revive_hint = "  (Напарник будет возрождён!)"
+
+        self.canvas.create_text(
+            WIDTH // 2,
+            185,
+            text=f"ВОЛНА {self.wave} ПРОЙДЕНА! ВЫБЕРИТЕ УЛУЧШЕНИЕ (1 / 2 / 3){revive_hint}",
+            fill="#ffa502",
+            font=("Consolas", 14, "bold"),
+        )
+
+        for idx, (name, desc, color, _) in enumerate(self.upgrade_choices):
+            cx = WIDTH // 2 + (idx - 1) * 270
+            cy = HEIGHT // 2 + 20
+            self.canvas.create_rectangle(
+                cx - 115, cy - 130, cx + 115, cy + 130, fill="#181c30", outline=color, width=2
+            )
+            self.canvas.create_text(
+                cx, cy - 85, text=f"[{idx + 1}]", fill=color, font=("Consolas", 18, "bold")
+            )
+            self.canvas.create_text(
+                cx,
+                cy - 20,
+                text=name,
+                fill="#ffffff",
+                font=("Consolas", 14, "bold"),
+                width=200,
+                justify="center",
+            )
+            self.canvas.create_text(
+                cx,
+                cy + 45,
+                text=desc,
+                fill="#a4b0be",
+                font=("Consolas", 11),
+                width=195,
+                justify="center",
+            )
+
+    def loop(self):
+        now = time.perf_counter()
+        dt = min(0.05, now - self.last_time)
+        self.last_time = now
+
+        self.update(dt)
+        self.draw()
+
+        self.root.after(int(1000 / FPS), self.loop)
+
+
+if __name__ == "__main__":
+    root = tk.Tk()
+    Game(root)
+    root.mainloop()
