@@ -1,0 +1,66 @@
+public class Main {
+    public static void main(String[] args) {
+        System.out.println("   ............");
+        System.out.println("  .          ..");
+        System.out.println(" .          . .");
+        System.out.println("............  .");
+        System.out.println(".          .  .");
+        System.out.println(".          .  .");
+        System.out.println(".          .  .");
+        System.out.println(".          . .");
+        System.out.println(".          ..");
+        System.out.println("............");
+    }
+}
+
+
+------------------------------------------------------------------
+
+public class Main {
+    public static void main(String[] args) {
+        int w = 12; // Ширина передней грани (количество точек)
+        int h = 7;  // Высота передней грани
+        int d = 3;  // Глубина (сдвиг верхней/задней грани)
+
+        int totalRows = h + d; // Общее количество строк: 10
+        int totalCols = w + d; // Общее количество столбцов: 15
+
+        for (int i = 0; i < totalRows; i++) {
+            for (int j = 0; j < totalCols; j++) {
+                // 1. Заднее верхнее ребро (строка 0, сдвинуто на d вправо)
+                boolean topBack = (i == 0 && j >= d);
+
+                // 2. Переднее верхнее ребро (строка d, от 0 до w - 1)
+                boolean topFront = (i == d && j < w);
+
+                // 3. Переднее нижнее ребро (последняя строка, от 0 до w - 1)
+                boolean bottomFront = (i == totalRows - 1 && j < w);
+
+                // 4. Левое переднее вертикальное ребро (столбец 0, начиная со строки d)
+                boolean leftFront = (j == 0 && i >= d);
+
+                // 5. Правое переднее вертикальное ребро (столбец w - 1, начиная со строки d)
+                boolean rightFront = (j == w - 1 && i >= d);
+
+                // 6. Правое заднее вертикальное ребро (последний столбец, до строки h - 1)
+                boolean rightBack = (j == totalCols - 1 && i < h);
+
+                // 7. Три наклонных (диагональных) ребра, соединяющих переднюю и заднюю грани
+                boolean diagTopLeft = (i < d && j == d - i);
+                boolean diagTopRight = (i < d && j == w - 1 + d - i);
+                boolean diagBottomRight = (i >= h && j == (w - 1) + (totalRows - 1 - i));
+
+                // Если текущая клетка (i, j) лежит на любом из рёбер — рисуем точку
+                if (topBack || topFront || bottomFront ||
+                    leftFront || rightFront || rightBack ||
+                    diagTopLeft || diagTopRight || diagBottomRight) {
+                    System.out.print(".");
+                } else {
+                    System.out.print(" ");
+                }
+            }
+            // Переход на новую строку после прохода по всем столбцам
+            System.out.println();
+        }
+    }
+}
