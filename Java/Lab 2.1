@@ -1,0 +1,28 @@
+import java.util.Scanner;
+
+public class Main {
+    public static void main(String[] args) {
+        Scanner scanner = new Scanner(System.in);
+
+        // Ввод исходных данных с клавиатуры
+        System.out.print("Введите число a: ");
+        double a = scanner.nextDouble();
+
+        System.out.print("Введите число b: ");
+        double b = scanner.nextDouble();
+
+        double result;
+
+        // Проверка условия и вычисление результата
+        if (a > b) {
+            result = a - b;
+        } else {
+            result = b - a;
+        }
+
+        // Вывод результата на экран
+        System.out.println("Результат: " + result);
+        
+        scanner.close();
+    }
+}
