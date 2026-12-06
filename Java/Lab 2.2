@@ -1,0 +1,60 @@
+import java.util.Scanner;
+
+public class Main {
+    public static void main(String[] args) {
+        Scanner scanner = new Scanner(System.in);
+
+        // Ввод переменных x и y
+        System.out.print("Введите значение x: ");
+        double x = scanner.nextDouble();
+
+        System.out.print("Введите значение y: ");
+        double y = scanner.nextDouble();
+
+        // Выбор функции f(x)
+        System.out.println("Выберите вид функции f(x):");
+        System.out.println("1 - sh(x)");
+        System.out.println("2 - x^2");
+        System.out.println("3 - e^x");
+        System.out.print("Ваш выбор (1, 2 или 3): ");
+        int choice = scanner.nextInt();
+
+        double fx;
+        switch (choice) {
+            case 1:
+                fx = Math.sinh(x); // Гиперболический синус sh(x)
+                break;
+            case 2:
+                fx = Math.pow(x, 2); // Квадрат x^2
+                break;
+            case 3:
+                fx = Math.exp(x); // Экспонента e^x
+                break;
+            default:
+                System.out.println("Ошибка: неверный номер функции. Завершение программы.");
+                scanner.close();
+                return;
+        }
+
+        // Вычисление модуля произведения |x * y|
+        double absXY = Math.abs(x * y);
+        double k;
+
+        // Выбор ветви вычислений в зависимости от условия
+        if (absXY > 10) {
+            System.out.println("Выбрана ветвь 1: |x * y| > 10");
+            k = Math.log(Math.abs(fx) + Math.abs(y)); // Math.log() — натуральный логарифм ln
+        } else if (absXY < 10) {
+            System.out.println("Выбрана ветвь 2: |x * y| < 10");
+            k = Math.exp(fx + y);
+        } else {
+            System.out.println("Выбрана ветвь 3: |x * y| = 10");
+            k = Math.cbrt(Math.abs(fx)) + y; // Math.cbrt() — кубический корень
+        }
+
+        // Вывод итогового результата
+        System.out.printf("Результат: k = %.5f%n", k);
+
+        scanner.close();
+    }
+}
