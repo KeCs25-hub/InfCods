@@ -1,0 +1,23 @@
+import java.util.Locale;
+
+public class Main {
+    public static void main(String[] args) {
+        // Исходные данные (используем научную запись для степеней 10)
+        double x = 3.981e-2;
+        double y = -1.625e3;
+        double z = 0.512;
+
+        // Вычисление выражения по частям для удобства и читаемости
+        double part1 = Math.pow(2, -x);
+        double part2 = Math.sqrt(x + Math.pow(Math.abs(y), 0.25)); // Корень 4-й степени — это степень 1/4 (0.25)
+        double part3 = Math.cbrt(Math.exp(x - 1.0 / Math.sin(z)));  // Math.cbrt() — кубический корень
+
+        double s = part1 * part2 * part3;
+
+        // Вывод результата с округлением до 5 знаков после запятой (как в условии)
+        System.out.printf(Locale.US, "s = %.5f%n", s);
+        
+        // Вывод полного значения для точной сверки
+        System.out.println("Точное значение s = " + s);
+    }
+}
