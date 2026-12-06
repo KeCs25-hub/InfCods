@@ -1,0 +1,30 @@
+import java.util.Scanner;
+
+public class Main {
+    public static void main(String[] args) {
+        Scanner scanner = new Scanner(System.in);
+
+        System.out.print("Введите номер числа Фибоначчи (n >= 1): ");
+        int n = scanner.nextInt();
+
+        if (n <= 0) {
+            System.out.println("Ошибка: номер n должен быть натуральным числом (больше 0).");
+        } else if (n == 1 || n == 2) {
+            System.out.println(n + "-е число Фибоначчи: 1");
+        } else {
+            long prev1 = 1; // (i - 2)-е число
+            long prev2 = 1; // (i - 1)-е число
+            long current = 0;
+
+            for (int i = 3; i <= n; i++) {
+                current = prev1 + prev2;
+                prev1 = prev2;
+                prev2 = current;
+            }
+
+            System.out.println(n + "-е число Фибоначчи: " + current);
+        }
+
+        scanner.close();
+    }
+}
