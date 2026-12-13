@@ -1,0 +1,22 @@
+import java.util.Scanner;
+
+public class TaskC {
+    public static void main(String[] args) {
+        Scanner scanner = new Scanner(System.in);
+
+        // Считываем только первую строку из входного потока
+        if (scanner.hasNextLine()) {
+            String line = scanner.nextLine();
+
+            if (line.isEmpty()) {
+                System.out.println(0);
+            } else {
+                // Разделяем строку по пробелу и выводим длину полученного массива
+                String[] words = line.split(" ");
+                System.out.println(words.length);
+            }
+        }
+
+        scanner.close();
+    }
+}
