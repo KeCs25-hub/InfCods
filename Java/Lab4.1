@@ -1,0 +1,40 @@
+import java.util.Scanner;
+
+public class Task25 {
+    public static void main(String[] args) {
+        Scanner scanner = new Scanner(System.in);
+        
+        int n = 10;
+        double[] x = new double[n];
+        double[] y = new double[n];
+
+        // 1. Ввод элементов массива X
+        System.out.println("Введите 10 положительных чисел для массива X:");
+        for (int i = 0; i < n; i++) {
+            System.out.print("X[" + i + "] = ");
+            x[i] = scanner.nextDouble();
+            
+            // Проверка области определения натурального логарифма (x > 0)
+            while (x[i] <= 0) {
+                System.out.print("Ошибка! Аргумент логарифма должен быть > 0. Введите X[" + i + "] заново: ");
+                x[i] = scanner.nextDouble();
+            }
+        }
+
+        // 2. Вычисление значений функции Y = 0.5 * ln(x)
+        for (int i = 0; i < n; i++) {
+            y[i] = 0.5 * Math.log(x[i]);
+        }
+
+        // 3. Вывод массивов X и Y в виде двух столбцов
+        System.out.println("\nРезультат:");
+        System.out.printf("%-12s | %-12s%n", "X", "Y");
+        System.out.println("---------------------------");
+        
+        for (int i = 0; i < n; i++) {
+            System.out.printf("%-12.4f | %-12.4f%n", x[i], y[i]);
+        }
+        
+        scanner.close();
+    }
+}
