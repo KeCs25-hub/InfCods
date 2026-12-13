@@ -1,0 +1,42 @@
+import java.util.Scanner;
+
+public class Task75 {
+    public static void main(String[] args) {
+        Scanner scanner = new Scanner(System.in);
+
+        // 1. Ввод размера массива N
+        System.out.print("Введите размер массива N: ");
+        int n = scanner.nextInt();
+
+        int[] array = new int[n];
+
+        // 2. Заполнение массива
+        System.out.println("Введите элементы массива:");
+        for (int i = 0; i < n; i++) {
+            System.out.print("array[" + i + "] = ");
+            array[i] = scanner.nextInt();
+        }
+
+        // 3. Подсчёт участков монотонного возрастания
+        int count = 0;
+        boolean isIncreasing = false; // Флаг, показывающий, находимся ли мы сейчас внутри возрастающего участка
+
+        for (int i = 0; i < n - 1; i++) {
+            if (array[i] < array[i + 1]) {
+                // Если это начало нового участка возрастания
+                if (!isIncreasing) {
+                    count++;
+                    isIncreasing = true;
+                }
+            } else {
+                // Возрастание прервалось (элемент уменьшился или остался прежним)
+                isIncreasing = false;
+            }
+        }
+
+        // 4. Вывод результата
+        System.out.println("\nКоличество участков монотонного возрастания: " + count);
+
+        scanner.close();
+    }
+}
