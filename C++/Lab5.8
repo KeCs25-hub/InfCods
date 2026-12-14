@@ -1,0 +1,57 @@
+#include <iostream>
+
+using namespace std;
+
+// Функция нахождения минимальной цифры в положительном целом числе
+int findMinDigit(int n) {
+    int minDigit = 9;
+    while (n > 0) {
+        int digit = n % 10;
+        if (digit < minDigit) {
+            minDigit = digit;
+        }
+        n /= 10;
+    }
+    return minDigit;
+}
+
+// Функция нахождения максимальной цифры в положительном целом числе
+int findMaxDigit(int n) {
+    int maxDigit = 0;
+    while (n > 0) {
+        int digit = n % 10;
+        if (digit > maxDigit) {
+            maxDigit = digit;
+        }
+        n /= 10;
+    }
+    return maxDigit;
+}
+
+// Функция вычисления произведения минимальной и максимальной цифр числа
+int productMinMaxDigits(int n) {
+    return findMinDigit(n) * findMaxDigit(n);
+}
+
+// Функция ввода трех чисел (возврат значений через параметры-ссылки)
+void inputNumbers(int& a, int& b, int& c) {
+    cout << "Введите три целых положительных числа (a, b, c): ";
+    cin >> a >> b >> c;
+}
+
+// Функция обработки и вывода результатов для трех чисел
+void solve(int a, int b, int c) {
+    cout << "Произведение min и max цифр для " << a << ": " << productMinMaxDigits(a) << endl;
+    cout << "Произведение min и max цифр для " << b << ": " << productMinMaxDigits(b) << endl;
+    cout << "Произведение min и max цифр для " << c << ": " << productMinMaxDigits(c) << endl;
+}
+
+int main() {
+    setlocale(LC_ALL, "Russian");
+    
+    int a, b, c;
+    inputNumbers(a, b, c);
+    solve(a, b, c);
+    
+    return 0;
+}
