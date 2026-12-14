@@ -1,0 +1,68 @@
+#include <iostream>
+#include <cmath>
+
+using namespace std;
+
+// Функция проверки существования треугольника со сторонами x, y, z
+bool isTriangle(double x, double y, double z) {
+    return (x + y > z) && (x + z > y) && (y + z > x);
+}
+
+// Функция вычисления площади треугольника по формуле Герона
+double triangleArea(double x, double y, double z) {
+    double p = (x + y + z) / 2.0;
+    return sqrt(p * (p - x) * (p - y) * (p - z));
+}
+
+// Функция проверки одной тройки чисел и обновления данных о максимальной площади
+void checkTriple(double x, double y, double z, double& maxArea, double& bestA, double& bestB, double& bestC) {
+    cout << "Тройка (" << x << ", " << y << ", " << z << "): ";
+    if (isTriangle(x, y, z)) {
+        double area = triangleArea(x, y, z);
+        cout << "существует, площадь = " << area << endl;
+        if (area > maxArea) {
+            maxArea = area;
+            bestA = x;
+            bestB = y;
+            bestC = z;
+        }
+    } else {
+        cout << "треугольник не существует" << endl;
+    }
+}
+
+// Функция ввода четырех положительных чисел (возврат через параметры-ссылки)
+void inputSides(double& a, double& b, double& c, double& d) {
+    cout << "Введите четыре вещественных положительных числа (a, b, c, d): ";
+    cin >> a >> b >> c >> d;
+}
+
+// Функция перебора всех 4 троек и вывода итогового результата
+void solve(double a, double b, double c, double d) {
+    double maxArea = -1.0;
+    double bestA = 0, bestB = 0, bestC = 0;
+
+    // Перебор всех возможных троек из 4 чисел (без массивов)
+    checkTriple(a, b, c, maxArea, bestA, bestB, bestC);
+    checkTriple(a, b, d, maxArea, bestA, bestB, bestC);
+    checkTriple(a, c, d, maxArea, bestA, bestB, bestC);
+    checkTriple(b, c, d, maxArea, bestA, bestB, bestC);
+
+    cout << "\n--- Итог ---" << endl;
+    if (maxArea > 0) {
+        cout << "Максимальная площадь: " << maxArea 
+             << " у треугольника со сторонами (" << bestA << ", " << bestB << ", " << bestC << ")" << endl;
+    } else {
+        cout << "Ни из одной тройки чисел нельзя составить треугольник." << endl;
+    }
+}
+
+int main() {
+    setlocale(LC_ALL, "Russian");
+
+    double a, b, c, d;
+    inputSides(a, b, c, d);
+    solve(a, b, c, d);
+
+    return 0;
+}
