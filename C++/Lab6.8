@@ -1,0 +1,82 @@
+#include <iostream>
+#include <cstdlib>
+#include <ctime>
+
+using namespace std;
+
+// Функция выделения памяти под динамический массив заданного размера
+int* createArray(int size) {
+    return new int[size];
+}
+
+// Функция освобождения памяти динамического массива
+void deleteArray(int* arr) {
+    delete[] arr;
+}
+
+// Функция заполнения массива случайными числами в заданном диапазоне [minVal, maxVal]
+void fillRandom(int* arr, int size, int minVal, int maxVal) {
+    for (int i = 0; i < size; ++i) {
+        arr[i] = minVal + rand() % (maxVal - minVal + 1);
+    }
+}
+
+// Функция вывода элементов массива на экран
+void printArray(const int* arr, int size, const char* label) {
+    cout << label << " (размер " << size << "): ";
+    for (int i = 0; i < size; ++i) {
+        cout << arr[i] << " ";
+    }
+    cout << endl;
+}
+
+// Функция проверки, содержится ли значение value в первых count элементах массива arr
+bool contains(const int* arr, int count, int value) {
+    for (int i = 0; i < count; ++i) {
+        if (arr[i] == value) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Функция заполнения массива y уникальными элементами из массива x; возвращает размер y
+int buildUniqueArray(const int* x, int n, int* y) {
+    int ySize = 0;
+    for (int i = 0; i < n; ++i) {
+        if (!contains(y, ySize, x[i])) {
+            y[ySize] = x[i];
+            ++ySize;
+        }
+    }
+    return ySize;
+}
+
+int main() {
+    setlocale(LC_ALL, "Russian");
+    srand(static_cast<unsigned int>(time(nullptr)));
+
+    int n;
+    cout << "Введите размер массива x (n > 0): ";
+    cin >> n;
+
+    if (n <= 0) {
+        cout << "Размер массива должен быть положительным числом." << endl;
+        return 1;
+    }
+
+    int* x = createArray(n);
+    int* y = createArray(n); // Максимально возможный размер массива y равен n
+
+    // Заполняем массив x случайными числами (диапазон выбран небольшим, чтобы чаще встречались повторы)
+    fillRandom(x, n, 1, 10);
+    printArray(x, n, "Массив x");
+
+    int ySize = buildUniqueArray(x, n, y);
+    printArray(y, ySize, "Массив y (без повторов)");
+
+    deleteArray(x);
+    deleteArray(y);
+
+    return 0;
+}
