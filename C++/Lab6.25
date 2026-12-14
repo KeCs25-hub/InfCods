@@ -1,0 +1,106 @@
+#include <iostream>
+#include <cstdlib>
+#include <ctime>
+
+using namespace std;
+
+// Функция выделения памяти под динамический массив вещественных чисел
+double* createArray(int size) {
+    return new double[size];
+}
+
+// Функция освобождения памяти динамического массива
+void deleteArray(double* arr) {
+    delete[] arr;
+}
+
+// Функция заполнения массива случайной неубывающей последовательностью вещественных чисел
+void fillNonDecreasing(double* arr, int size) {
+    if (size <= 0) return;
+    // Первый элемент от -10.0 до 10.0 с шагом 0.5
+    arr[0] = -10.0 + (rand() % 41) * 0.5;
+    for (int i = 1; i < size; ++i) {
+        // Прибавляем неотрицательное случайное смещение от 0.0 до 5.0
+        double step = (rand() % 11) * 0.5;
+        arr[i] = arr[i - 1] + step;
+    }
+}
+
+// Функция вывода вещественного массива на экран
+void printArray(const double* arr, int size, const char* label) {
+    cout << label << " (размер " << size << "): ";
+    for (int i = 0; i < size; ++i) {
+        cout << arr[i] << " ";
+    }
+    cout << endl;
+}
+
+// Функция слияния двух неубывающих массивов a и b в один неубывающий массив c (за O(m + n))
+void mergeNonDecreasing(const double* a, int m, const double* b, int n, double* c) {
+    int i = 0; // Индекс текущего элемента в массиве a
+    int j = 0; // Индекс текущего элемента в массиве b
+    int k = 0; // Индекс текущего элемента в массиве c
+
+    // Пока в обоих массивах есть элементы, выбираем меньший (или равный)
+    while (i < m && j < n) {
+        if (a[i] <= b[j]) {
+            c[k++] = a[i++];
+        } else {
+            c[k++] = b[j++];
+        }
+    }
+
+    // Дописываем оставшиеся элементы из массива a (если они есть)
+    while (i < m) {
+        c[k++] = a[i++];
+    }
+
+    // Дописываем оставшиеся элементы из массива b (если они есть)
+    while (j < n) {
+        c[k++] = b[j++];
+    }
+}
+
+// Функция ввода размеров массивов с проверкой корректности
+void inputSizes(int& m, int& n) {
+    cout << "Введите размер массива a (m >= 0): ";
+    cin >> m;
+    cout << "Введите размер массива b (n >= 0): ";
+    cin >> n;
+}
+
+// Функция запуска процесса создания, заполнения, слияния и вывода массивов
+void solve(int m, int n) {
+    if (m < 0 || n < 0 || (m == 0 && n == 0)) {
+        cout << "Некорректные размеры массивов." << endl;
+        return;
+    }
+
+    double* a = createArray(m);
+    double* b = createArray(n);
+    double* c = createArray(m + n);
+
+    fillNonDecreasing(a, m);
+    fillNonDecreasing(b, n);
+
+    printArray(a, m, "Массив a");
+    printArray(b, n, "Массив b");
+
+    mergeNonDecreasing(a, m, b, n, c);
+    printArray(c, m + n, "Массив c (результат слияния)");
+
+    deleteArray(a);
+    deleteArray(b);
+    deleteArray(c);
+}
+
+int main() {
+    setlocale(LC_ALL, "Russian");
+    srand(static_cast<unsigned int>(time(nullptr)));
+
+    int m, n;
+    inputSizes(m, n);
+    solve(m, n);
+
+    return 0;
+}
