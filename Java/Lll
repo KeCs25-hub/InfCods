@@ -1,0 +1,49 @@
+import java.util.Scanner;
+
+public class TaskO {
+    // Проверяет, является ли символ гласной буквой по условию задачи
+    private static boolean isVowel(char ch) {
+        return ch == 'a' || ch == 'e' || ch == 'i' || ch == 'o' || ch == 'u' || ch == 'y';
+    }
+
+    public static void main(String[] args) {
+        Scanner scanner = new Scanner(System.in);
+        if (!scanner.hasNext()) {
+            scanner.close();
+            return;
+        }
+
+        String word = scanner.next();
+        if (word.isEmpty()) {
+            System.out.println(0);
+            scanner.close();
+            return;
+        }
+
+        int additions = 0;
+        int runLength = 1; // Длина текущей серии подряд идущих символов одного типа
+
+        for (int i = 1; i < word.length(); i++) {
+            boolean prevVowel = isVowel(word.charAt(i - 1));
+            boolean currVowel = isVowel(word.charAt(i));
+
+            if (prevVowel == currVowel) {
+                runLength++;
+            } else {
+                // Серия закончилась — учитываем вставки, если длина >= 3
+                if (runLength >= 3) {
+                    additions += (runLength - 1) / 2;
+                }
+                runLength = 1;
+            }
+        }
+
+        // Не забываем обработать последнюю серию в конце слова
+        if (runLength >= 3) {
+            additions += (runLength - 1) / 2;
+        }
+
+        System.out.println(additions);
+        scanner.close();
+    }
+}
