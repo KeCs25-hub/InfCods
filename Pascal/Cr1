@@ -1,0 +1,30 @@
+program Var1_Task1;
+
+const
+  MaxN = 100;
+
+var
+  A: array[1..MaxN, 1..MaxN] of Integer;
+  N, i, j: Integer;
+
+begin
+  Write('Введите размер квадратного массива N: ');
+  ReadLn(N);
+
+  for i := 1 to N do
+    for j := 1 to N do
+    begin
+      if ((i >= j) and (i + j <= N + 1)) or ((i <= j) and (i + j >= N + 1)) then
+        A[i, j] := 1
+      else
+        A[i, j] := 0;
+    end;
+
+  WriteLn('Полученный массив:');
+  for i := 1 to N do
+  begin
+    for j := 1 to N do
+      Write(A[i, j]:3);
+    WriteLn;
+  end;
+end.
