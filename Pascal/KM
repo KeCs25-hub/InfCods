@@ -1,0 +1,176 @@
+program MinRowAverageMatrixGoToXY;
+
+uses CRT;
+
+const
+  N = 3; // Количество строк
+  M = 4; // Количество столбцов
+
+var
+  A: array[1..N, 1..M] of real;
+  i, j: integer;
+  sum, r, man: real;
+
+begin
+  ClrScr;
+
+  // Заголовок ввода
+  GoToXY(2, 1);
+  writeln('Введите элементы матрицы ', N, 'x', M, ':');
+
+  // Ввод элементов матрицы по строкам и столбцам
+  for i := 1 to N do
+    for j := 1 to M do
+    begin
+      GoToXY(5 + (j - 1) * 6, 1 + i);
+      read(A[i, j]);
+    end;
+
+  // Заголовок вывода средних
+  GoToXY(2, N + 3);
+  writeln('Средние значения по строкам:');
+
+  man := 1e100; // Заведомо большое число
+
+  for i := 1 to N do
+  begin
+    sum := 0; // Обязательно обнуляем сумму перед каждой строкой
+    for j := 1 to M do
+      sum := sum + A[i, j];
+
+    r := sum / M;
+
+    // Вывод среднего для текущей строки
+    GoToXY(5, N + 3 + i);
+    write('Строка ', i, ': ', r:0:4);
+
+    // Поиск минимального среднего
+    if r < man then
+      man := r;
+  end;
+
+  // Вывод итогового результата ниже
+  GoToXY(2, N + 3 + N + 2);
+  writeln('Минимальное из средних значений: ', man:0:4);
+
+  GoToXY(1, N * 2 + 12);
+  writeln('Нажмите Enter для выхода...');
+  readln;
+  readln;
+end.
+
+
+
+
+
+
+
+program TaskMatrixLibrary;
+
+uses crt, Compl, MatComl;
+
+var
+  n: integer;
+  A, B, T1, T2, T3, Temp, Res: TComplexMatrix;
+  C, normB: real;
+  zScalar: TComplex;
+
+// Преобразование комплексного числа в строку для красивого вывода
+function ComplexToStr(z: TComplex): string;
+var
+  sRe, sIm: string;
+begin
+  Str(z.Re:0:2, sRe);
+  Str(abs(z.Im):0:2, sIm);
+  if z.Im >= 0 then
+    ComplexToStr := '(' + sRe + '+' + sIm + 'i)'
+  else
+    ComplexToStr := '(' + sRe + '-' + sIm + 'i)';
+end;
+
+// Вывод матрицы с использованием GoToXY в заданных координатах
+procedure PrintMatrixXY(const M: TComplexMatrix; size: integer; title: string; startX, startY: integer);
+var
+  i, j: integer;
+begin
+  GoToXY(startX, startY);
+  write(title);
+  for i := 1 to size do
+    for j := 1 to size do
+    begin
+      GoToXY(startX + (j - 1) * 14, startY + i);
+      write(ComplexToStr(M[i, j]));
+    end;
+end;
+
+begin
+  ClrScr;
+
+  // Заголовок по центру
+  GoToXY(22, 1);
+  writeln('=== Вычисление C*B + B*A + A*B ===');
+
+  // Ввод размера матриц
+  GoToXY(15, 3);
+  write('Введите размер квадратных матриц N (1..', MaxN, '): ');
+  readLn(n);
+  if (n < 1) or (n > MaxN) then
+  begin
+    GoToXY(20, 5);
+    writeln('Ошибка: неверный размер!');
+    readLn;
+    halt;
+  end;
+
+  // Ввод матриц
+  GoToXY(2, 5);
+  InputMatrix(A, n, 'Введите матрицу A:');
+
+  GoToXY(2, 8 + n * 4);
+  InputMatrix(B, n, 'Введите матрицу B:');
+
+  GoToXY(2, 12 + n * 8);
+  write('Введите действительное число C: ');
+  readLn(C);
+
+  // Вычисления
+  normB := MatrixNorm(B, n);
+
+  // 1) C * B
+  zScalar.Re := C;
+  zScalar.Im := 0.0;
+  MulMatrixScalar(B, zScalar, T1, n);
+
+  // 2) B * A
+  zScalar.Re := normB;
+  zScalar.Im := 0.0;
+  MulMatrixScalar(A, zScalar, T2, n);
+
+  // 3) A * B
+  MulMatrix(A, B, T3, n);
+
+  // Сумма: (C*B + B*A) + A*B
+  AddMatrix(T1, T2, Temp, n);
+  AddMatrix(Temp, T3, Res, n);
+
+  // Очищаем экран перед красивым выводом результатов
+  ClrScr;
+
+  GoToXY(25, 1);
+  writeln('=== РЕЗУЛЬТАТЫ ВЫЧИСЛЕНИЙ ===');
+
+  GoToXY(5, 3);
+  write('Норма матрицы B = ');
+  GoToXY(28, 3);
+  writeln(normB:0:4);
+
+  // Вывод всех матриц по координатам
+  PrintMatrixXY(T1, n, '1) C * B:', 5, 5);
+  PrintMatrixXY(T2, n, '2) B * A:', 5, 7 + n);
+  PrintMatrixXY(T3, n, '3) A * B:', 5, 9 + n * 2);
+  PrintMatrixXY(Res, n, 'ИТОГ (C*B + B*A + A*B):', 5, 11 + n * 3);
+
+  GoToXY(1, 15 + n * 4);
+  write('Нажмите любую клавишу для выхода...');
+  ReadKey;
+end.
