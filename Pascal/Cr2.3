@@ -1,0 +1,41 @@
+program TaskComplexLibrary;
+
+uses crt, Compl;
+
+var
+  a, b, cC, t1, t2, t3, res: TComplex;
+  c, modB: real;
+
+begin
+  ClrScr;
+  GoToXY(1, 1);
+  writeln('=== Вычисление c - b + a/b + ||b||*a ===');
+  writeln;
+
+  // 1. Ввод данных
+  InputComplex(a, 'Введите комплексное число a:');
+  InputComplex(b, 'Введите комплексное число b:');
+
+  write('Введите действительное число c: ');
+  readln(c);
+
+  // 2. Переводим c в комплексное число (c, 0)
+  cC.re := c;
+  cC.im := 0;
+
+  // 3. Вычисляем по действиям через функции модуля Compl
+  SubComplex(cC, b, t1);       // t1 = c - b
+  DivComplex(a, b, t2);        // t2 = a / b
+  modB := ModComplex(b);       // ||b||
+  MulRealComplex(modB, a, t3); // t3 = ||b|| * a
+
+  // 4. Складываем всё вместе: t1 + t2 + t3
+  AddComplex(t1, t2, res);
+  AddComplex(res, t3, res);
+
+  // 5. Вывод результата
+  GoToXY(1, WhereY + 1);
+  write('Ответ: ');
+  OutputComplex(res);
+  readln;
+end.
