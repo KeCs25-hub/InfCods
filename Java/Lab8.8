@@ -1,0 +1,57 @@
+#include <iostream>
+#include <string>
+#include <cctype>
+
+using namespace std;
+
+bool isWordChar(unsigned char ch) {
+    return isalnum(ch) || ch == '_';
+}
+
+int main() {
+    setlocale(LC_ALL, "Russian");
+
+    string text;
+    cout << "Введите строку: ";
+    getline(cin, text);
+
+    // 1. Находим границы последнего слова в строке
+    int endPos = static_cast<int>(text.size()) - 1;
+    while (endPos >= 0 && !isWordChar(static_cast<unsigned char>(text[endPos]))) {
+        endPos--;
+    }
+
+    if (endPos < 0) {
+        cout << "Слова в строке не найдены." << endl;
+        return 0;
+    }
+
+    int startPos = endPos;
+    while (startPos >= 0 && isWordChar(static_cast<unsigned char>(text[startPos]))) {
+        startPos--;
+    }
+    startPos++;
+
+    string lastWord = text.substr(startPos, endPos - startPos + 1);
+
+    // 2. Подсчитываем количество вхождений последнего слова как отдельного слова
+    int count = 0;
+    size_t pos = 0;
+
+    while ((pos = text.find(lastWord, pos)) != string::npos) {
+        bool leftOk = (pos == 0) ||
+                      !isWordChar(static_cast<unsigned char>(text[pos - 1]));
+        bool rightOk = (pos + lastWord.size() == text.size()) ||
+                       !isWordChar(static_cast<unsigned char>(text[pos + lastWord.size()]));
+
+        if (leftOk && rightOk) {
+            count++;
+        }
+        pos += lastWord.size();
+    }
+
+    cout << "Последнее слово: \"" << lastWord << "\"" << endl;
+    cout << "Количество вхождений: " << count << endl;
+
+    return 0;
+}
