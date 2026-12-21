@@ -1,0 +1,1323 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SPACE CLOWNS — Космические клоуны</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;
+ background:#030510;
+ color:white;
+ font-family:Arial,sans-serif;
+ min-height:100vh;
+ display:flex;
+ align-items:center;
+ justify-content:center;
+ overflow:hidden;
+}
+#game{
+ width:min(1200px,98vw,158vh);
+ aspect-ratio:1200/730;
+ position:relative;
+ border:3px solid #374567;
+ border-radius:22px;
+ overflow:hidden;
+ box-shadow:0 0 90px #394cff35;
+}
+canvas{
+ display:block;
+ width:100%;
+ height:100%;
+}
+#menu{
+ position:absolute;
+ inset:0;
+ display:flex;
+ align-items:center;
+ justify-content:center;
+ flex-direction:column;
+ text-align:center;
+ background:radial-gradient(ellipse,#151b41df,#030510ed);
+ padding:12px;
+ overflow:auto;
+}
+h1{
+ font-size:clamp(30px,6.7vw,86px);
+ margin:0;
+ font-weight:1000;
+ letter-spacing:-3px;
+ color:#fff;
+ text-shadow:0 5px #ac3cff,0 10px #41217c;
+ transform:rotate(-3deg);
+}
+h2{
+ color:#69e5ff;
+ font-size:clamp(15px,2vw,25px);
+ letter-spacing:4px;
+}
+p{
+ margin:7px;
+ color:#cdd4f2;
+ font-size:clamp(12px,1.4vw,18px);
+}
+button{
+ border:none;
+ padding:18px 35px;
+ border-radius:15px;
+ background:#ffdb51;
+ color:#251c39;
+ font-size:clamp(14px,1.8vw,23px);
+ font-weight:900;
+ cursor:pointer;
+ margin:14px 6px;
+ box-shadow:0 7px #aa5821;
+ transition:.15s;
+}
+button:hover{
+ transform:translateY(-4px) scale(1.04);
+ background:#fff2a0;
+}
+button:active{transform:translateY(4px)}
+#icon{
+ font-size:clamp(42px,6vw,82px);
+ animation:float 2.6s ease-in-out infinite;
+}
+@keyframes float{
+ 50%{transform:translateY(-12px) rotate(6deg)}
+}
+.controls{
+ display:flex;
+ gap:35px;
+ margin:12px;
+}
+.card{
+ background:#ffffff0b;
+ padding:14px 22px;
+ border:1px solid #ffffff18;
+ border-radius:16px;
+ font-size:clamp(11px,1.3vw,16px);
+ line-height:1.7;
+}
+.red{color:#ff767f}
+.blue{color:#6dccff}
+small{color:#8895ba}
+@media(max-height:550px){
+ #icon,.controls{display:none}
+ h2{margin:8px}
+}
+</style>
+</head>
+<body>
+
+<div id="game">
+<canvas id="canvas" width="1200" height="730"></canvas>
+<div id="menu">
+<div id="icon">🤡 🚀 🤡</div>
+<h1 id="title">SPACE CLOWNS</h1>
+<h2 id="sub">КОСМИЧЕСКИЕ КЛОУНЫ</h2>
+<p id="desc">Соберите батареи и доставьте их в центральный реактор!</p>
+<div class="controls" id="controls">
+<div class="card red">
+<b>🤡 БИБА</b><br>
+WASD — движение<br>
+Пробел — рывок<br>
+Shift — тормоз
+</div>
+<div class="card blue">
+<b>🤡 БОБА</b><br>
+Стрелки — движение<br>
+Enter — рывок<br>
+Правый Ctrl — тормоз
+</div>
+</div>
+<div id="buttons">
+<button id="play">🚀 НАЧАТЬ СМЕНУ</button>
+</div>
+<small>2 ИГРОКА • 10 УРОВНЕЙ • ESC — ПАУЗА</small>
+</div>
+</div>
+
+<script>
+"use strict";
+
+const canvas=document.getElementById("canvas");
+const g=canvas.getContext("2d");
+
+const W=1200,H=730;
+const menu=document.getElementById("menu");
+const title=document.getElementById("title");
+const sub=document.getElementById("sub");
+const desc=document.getElementById("desc");
+const buttons=document.getElementById("buttons");
+const cards=document.getElementById("controls");
+
+const keys={};
+
+const names=[
+ "Первый рабочий день",
+ "Космическая канализация",
+ "Опасный груз",
+ "Вторжение Жмыхов",
+ "Метеоритный дождь",
+ "Станция Бронекекса",
+ "Потерянный сектор",
+ "Проклятая орбита",
+ "Последняя зарплата",
+ "Клоуны спасают вселенную"
+];
+
+const planetColors=[
+ "#573aad","#247ba0","#a4496d","#376b91","#a65530",
+ "#326c67","#714696","#29909a","#a62b49","#a37a31"
+];
+
+const controls=[
+ ["KeyW","KeyS","KeyA","KeyD","Space","ShiftLeft"],
+ ["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Enter","ControlRight"]
+];
+
+let players=[];
+let batteries=[];
+let rocks=[];
+let aliens=[];
+let particles=[];
+let visitors=[];
+let beams=[];
+let stars=[];
+
+let level=1;
+let lives=7;
+let score=0;
+let delivered=0;
+let required=5;
+let time=120;
+let running=false;
+let gameTime=0;
+let worldTime=0;
+let shake=0;
+let message="";
+let messageTime=0;
+let visitorTimer=12;
+let audio=null;
+let muted=false;
+
+const reactor={x:600,y:390,r:60};
+
+function rand(a,b){
+ return a+Math.random()*(b-a);
+}
+
+function clamp(v,a,b){
+ return Math.max(a,Math.min(b,v));
+}
+
+function distance(a,b){
+ return Math.hypot(a.x-b.x,a.y-b.y);
+}
+
+function circle(x,y,r,c){
+ g.beginPath();
+ g.arc(x,y,r,0,Math.PI*2);
+ g.fillStyle=c;
+ g.fill();
+}
+
+function rect(x,y,w,h,c){
+ g.fillStyle=c;
+ g.fillRect(x,y,w,h);
+}
+
+function line(x,y,X,Y,c,w=3){
+ g.beginPath();
+ g.moveTo(x,y);
+ g.lineTo(X,Y);
+ g.strokeStyle=c;
+ g.lineWidth=w;
+ g.lineCap="round";
+ g.stroke();
+}
+
+function text(s,x,y,size=18,c="#fff",align="center"){
+ g.fillStyle=c;
+ g.textAlign=align;
+ g.textBaseline="middle";
+ g.font="900 "+size+"px Arial";
+ g.fillText(s,x,y);
+}
+
+function ring(x,y,r,c,w=3){
+ g.beginPath();
+ g.arc(x,y,r,0,Math.PI*2);
+ g.lineWidth=w;
+ g.strokeStyle=c;
+ g.stroke();
+}
+
+function sound(freq,duration=.12,type="sine",volume=.035){
+ if(!audio||muted)return;
+ try{
+  const o=audio.createOscillator();
+  const v=audio.createGain();
+  o.type=type;
+  o.frequency.value=freq;
+  o.connect(v);
+  v.connect(audio.destination);
+  v.gain.setValueAtTime(volume,audio.currentTime);
+  v.gain.exponentialRampToValueAtTime(
+   .0001,audio.currentTime+duration
+  );
+  o.start();
+  o.stop(audio.currentTime+duration);
+ }catch(e){}
+}
+
+function initAudio(){
+ try{
+  const AC=window.AudioContext||window.webkitAudioContext;
+  if(AC&&!audio)audio=new AC();
+  if(audio)audio.resume();
+ }catch(e){}
+}
+
+for(let i=0;i<260;i++){
+ stars.push({
+  x:rand(0,W),
+  y:rand(0,H),
+  r:rand(.4,2),
+  phase:rand(0,10)
+ });
+}
+
+function announce(s,duration=2.7){
+ message=s;
+ messageTime=duration;
+}
+
+function burst(x,y,color,n=16,speed=220){
+ for(let i=0;i<n;i++){
+  const a=rand(0,Math.PI*2);
+  const v=rand(20,speed);
+  particles.push({
+   x,y,
+   vx:Math.cos(a)*v,
+   vy:Math.sin(a)*v,
+   t:rand(.2,.8),
+   color,
+   size:rand(2,5)
+  });
+ }
+}
+
+function showMenu(t,s,d,actions){
+ running=false;
+ menu.style.display="flex";
+ title.textContent=t;
+ sub.textContent=s;
+ desc.textContent=d;
+ cards.style.display="none";
+ buttons.innerHTML="";
+ for(let a of actions){
+  const b=document.createElement("button");
+  b.textContent=a[0];
+  b.onclick=a[1];
+  buttons.appendChild(b);
+ }
+}
+
+function resume(){
+ menu.style.display="none";
+ running=true;
+}
+
+function pause(){
+ showMenu(
+  "ПЕРЕКУР!",
+  "КОСМОС ПОДОЖДЁТ",
+  "Смена временно приостановлена.",
+  [
+   ["Продолжить",resume],
+   ["Начать заново",startGame]
+  ]
+ );
+}
+
+function startGame(){
+ initAudio();
+ level=1;
+ lives=7;
+ score=0;
+ loadLevel();
+}
+
+function makePlayer(id,x,y){
+ return{
+  id,x,y,
+  vx:0,vy:0,
+  radius:22,
+  color:id===0?"#ff5265":"#38baff",
+  name:id===0?"БИБА":"БОБА",
+  battery:false,
+  inv:3,
+  dash:0,
+  dashPressed:false,
+  moving:false,
+  facing:id===0?-1:1
+ };
+}
+
+function randomPosition(){
+ let p;
+ for(let i=0;i<100;i++){
+  p={x:rand(65,1135),y:rand(130,665)};
+  if(distance(p,reactor)<155)continue;
+  if(batteries.some(b=>distance(p,b)<65))continue;
+  if(players.some(b=>distance(p,b)<90))continue;
+  return p;
+ }
+ return p;
+}
+
+function newRock(){
+ const p=randomPosition();
+ const a=rand(0,Math.PI*2);
+ const speed=rand(45,78)+level*7;
+ const r=rand(20,34);
+ return{
+  x:p.x,y:p.y,
+  vx:Math.cos(a)*speed,
+  vy:Math.sin(a)*speed,
+  r,
+  angle:rand(0,6),
+  spin:rand(-1,1),
+  shape:Array.from({length:10},()=>rand(.78,1.1))
+ };
+}
+
+function loadLevel(){
+ players=[
+  makePlayer(0,480,390),
+  makePlayer(1,720,390)
+ ];
+
+ batteries=[];
+ rocks=[];
+ aliens=[];
+ particles=[];
+ visitors=[];
+ beams=[];
+
+ time=115+level*5;
+ required=4+level;
+ delivered=0;
+ gameTime=0;
+ shake=0;
+ visitorTimer=8;
+
+ for(let i=0;i<required;i++){
+  let p=randomPosition();
+  batteries.push({...p,phase:rand(0,6)});
+ }
+
+ for(let i=0;i<2+level;i++){
+  rocks.push(newRock());
+ }
+
+ if(level>=3){
+  for(let i=0;i<Math.min(3,Math.floor(level/3));i++){
+   let p=randomPosition();
+   aliens.push({
+    ...p,
+    vx:0,vy:0,
+    stun:0,
+    phase:rand(0,6)
+   });
+  }
+ }
+
+ menu.style.display="none";
+ running=true;
+
+ announce("СМЕНА "+level+" — "+names[level-1],3.5);
+ sound(440,.2);
+}
+
+function gameOver(reason){
+ sound(80,.5,"sawtooth");
+
+ showMenu(
+  "ВЫ УВОЛЕНЫ!",
+  "СТАНЦИЯ ВЗОРВАЛАСЬ",
+  reason+" Смена: "+level+". Очки: "+score,
+  [
+   ["Попробовать снова",startGame]
+  ]
+ );
+}
+
+function completeLevel(){
+ score+=500+Math.ceil(time)*10;
+ lives=Math.min(10,lives+1);
+ sound(650,.3);
+ setTimeout(()=>sound(950,.3),150);
+
+ if(level>=10){
+  showMenu(
+   "ВЫ ГЕРОИ!",
+   "ВСЕЛЕННАЯ СПАСЕНА",
+   "Вы прошли все 10 смен! Зарплата: "+score+" космобаксов.",
+   [["Играть снова",startGame]]
+  );
+ }else{
+  showMenu(
+   "СМЕНА СДАНА!",
+   "+1 ЖИЗНЬ",
+   "Следующая смена: "+names[level]+". Очки: "+score,
+   [
+    ["Следующая смена →",()=>{
+     level++;
+     loadLevel();
+    }]
+   ]
+  );
+ }
+}
+
+function dropBattery(p){
+ if(!p.battery)return;
+
+ p.battery=false;
+ batteries.push({
+  x:clamp(p.x,45,1155),
+  y:clamp(p.y,110,680),
+  phase:rand(0,6)
+ });
+}
+
+function hurt(p,nx,ny){
+ if(p.inv>0)return;
+
+ p.inv=2.5;
+ lives--;
+ shake=13;
+ p.vx=nx*420;
+ p.vy=ny*420;
+
+ dropBattery(p);
+
+ burst(p.x,p.y,p.color,25);
+ sound(110,.25,"sawtooth");
+
+ const phrases=[
+  "АЙ! ЭТО БЫЛО В ДОГОВОРЕ?!",
+  "У МЕНЯ ОБЕДЕННЫЙ ПЕРЕРЫВ!",
+  "КТО ВЫКЛЮЧИЛ ГРАВИТАЦИЮ?!",
+  "МАМА, Я ХОЧУ ОБРАТНО В ЦИРК!",
+  "Я ЗА ЭТО НЕ ПОЛУЧАЮ ЗАРПЛАТУ!"
+ ];
+
+ announce(
+  p.name+": "+phrases[Math.floor(rand(0,phrases.length))],
+  2
+ );
+
+ if(lives<=0){
+  gameOver("Закончились жизни.");
+ }
+}
+
+function bounds(o,r){
+ if(o.x<r+12){
+  o.x=r+12;
+  o.vx=Math.abs(o.vx)*.9;
+ }
+ if(o.x>W-r-12){
+  o.x=W-r-12;
+  o.vx=-Math.abs(o.vx)*.9;
+ }
+ if(o.y<r+80){
+  o.y=r+80;
+  o.vy=Math.abs(o.vy)*.9;
+ }
+ if(o.y>H-r-12){
+  o.y=H-r-12;
+  o.vy=-Math.abs(o.vy)*.9;
+ }
+}
+
+function spawnVisitor(){
+ let type;
+
+ if(gameTime<15){
+  type=level%2===1?"pippo":"armor";
+ }else{
+  type=Math.random()<.5?"pippo":"armor";
+ }
+
+ visitors.push({
+  type,
+  x:-55,
+  y:rand(170,590),
+  vx:105,
+  shot:0,
+  used:false
+ });
+
+ if(type==="pippo"){
+  announce("ПИППО ПРИЛЕТЕЛ! КОСНИТЕСЬ ЕГО ДЛЯ +1 ЖИЗНИ!");
+ }else{
+  announce("КАПИТАН БРОНЕКЕКС ПРИБЫЛ НА ПОМОЩЬ!");
+ }
+
+ sound(780,.25,"triangle");
+}
+
+function updatePlayer(p,dt){
+ const k=controls[p.id];
+
+ let dx=(keys[k[3]]?1:0)-(keys[k[2]]?1:0);
+ let dy=(keys[k[1]]?1:0)-(keys[k[0]]?1:0);
+
+ const len=Math.hypot(dx,dy)||1;
+ dx/=len;
+ dy/=len;
+
+ p.moving=!!(dx||dy);
+
+ if(dx)p.facing=Math.sign(dx);
+
+ const acceleration=p.battery?360:460;
+
+ p.vx+=dx*acceleration*dt;
+ p.vy+=dy*acceleration*dt;
+
+ let drag=Math.exp(-(keys[k[5]]?7:.68)*dt);
+ p.vx*=drag;
+ p.vy*=drag;
+
+ p.dash=Math.max(0,p.dash-dt);
+ p.inv=Math.max(0,p.inv-dt);
+
+ if(keys[k[4]]&&!p.dashPressed&&p.dash<=0&&p.moving){
+  p.vx+=dx*440;
+  p.vy+=dy*440;
+  p.dash=2.2;
+
+  burst(p.x,p.y,"#ffcf5c",17);
+  sound(380,.16,"triangle");
+ }
+
+ p.dashPressed=!!keys[k[4]];
+
+ let speed=Math.hypot(p.vx,p.vy);
+
+ if(speed>610){
+  p.vx=p.vx/speed*610;
+  p.vy=p.vy/speed*610;
+ }
+
+ p.x+=p.vx*dt;
+ p.y+=p.vy*dt;
+ bounds(p,22);
+
+ if(p.moving&&Math.random()<dt*35){
+  particles.push({
+   x:p.x-dx*25,
+   y:p.y-dy*25,
+   vx:-dx*100+rand(-25,25),
+   vy:-dy*100+rand(-25,25),
+   color:"#ffb343",
+   t:.28,
+   size:4
+  });
+ }
+
+ if(!p.battery){
+  for(let i=batteries.length-1;i>=0;i--){
+   const b=batteries[i];
+
+   if(distance(p,b)<39){
+    p.battery=true;
+    batteries.splice(i,1);
+    burst(p.x,p.y,"#ffef65",10);
+    sound(640,.13);
+    break;
+   }
+  }
+ }
+
+ if(p.battery&&distance(p,reactor)<78){
+  p.battery=false;
+  delivered++;
+  score+=100;
+
+  burst(p.x,p.y,"#6bffb1",25);
+  burst(600,390,"#6bffb1",25);
+
+  sound(920,.17);
+  announce("БАТАРЕЯ ДОСТАВЛЕНА! +100",1.1);
+
+  if(delivered>=required){
+   completeLevel();
+  }
+ }
+}
+
+function collidePlayers(){
+ const a=players[0],b=players[1];
+ let dx=b.x-a.x;
+ let dy=b.y-a.y;
+ let d=Math.hypot(dx,dy);
+
+ if(d>=46)return;
+
+ let nx=d?dx/d:1;
+ let ny=d?dy/d:0;
+ let overlap=46-d;
+
+ a.x-=nx*overlap/2;
+ a.y-=ny*overlap/2;
+ b.x+=nx*overlap/2;
+ b.y+=ny*overlap/2;
+
+ let speed=(b.vx-a.vx)*nx+(b.vy-a.vy)*ny;
+
+ if(speed<0){
+  let impulse=-speed*.95;
+
+  a.vx-=nx*impulse;
+  a.vy-=ny*impulse;
+  b.vx+=nx*impulse;
+  b.vy+=ny*impulse;
+
+  if(speed<-150){
+   burst((a.x+b.x)/2,(a.y+b.y)/2,"#ffd655",12);
+   sound(200,.12,"square",.02);
+   shake=4;
+  }
+ }
+}
+
+function updateAliens(dt){
+ for(let a of aliens){
+  a.stun-=dt;
+
+  if(a.stun>0)continue;
+
+  let targets=players.filter(p=>p.battery);
+  if(!targets.length)targets=players;
+
+  let target=targets.reduce((best,p)=>
+   distance(a,p)<distance(a,best)?p:best
+  );
+
+  let dx=target.x-a.x;
+  let dy=target.y-a.y;
+  let d=Math.hypot(dx,dy)||1;
+
+  let speed=53+level*6;
+
+  a.vx+=(dx/d*speed-a.vx)*dt*2;
+  a.vy+=(dy/d*speed-a.vy)*dt*2;
+
+  a.x+=a.vx*dt;
+  a.y+=a.vy*dt;
+  bounds(a,23);
+
+  for(let p of players){
+   if(distance(a,p)<43){
+    if(p.dash>1.8){
+     a.stun=4;
+     score+=75;
+     burst(a.x,a.y,"#9eff72",25);
+     sound(300,.2);
+     announce("ЖМЫХ ОГЛУШЁН! +75",1.5);
+     break;
+    }
+
+    if(p.inv>0)continue;
+
+    if(p.battery){
+     p.battery=false;
+     let pos=randomPosition();
+     batteries.push({...pos,phase:rand(0,6)});
+     p.inv=1.5;
+     a.stun=2;
+     announce("ЖМЫХ УКРАЛ БАТАРЕЮ!");
+     sound(175,.25,"triangle");
+     break;
+    }else{
+     let z=distance(a,p)||1;
+     hurt(p,(p.x-a.x)/z,(p.y-a.y)/z);
+     a.stun=1.5;
+     if(!running)return;
+     break;
+    }
+   }
+  }
+ }
+}
+
+function updateVisitors(dt){
+ visitorTimer-=dt;
+
+ if(visitorTimer<=0){
+  visitorTimer=rand(19,27);
+  spawnVisitor();
+ }
+
+ for(let v of visitors){
+  v.x+=v.vx*dt;
+  v.shot-=dt;
+
+  if(v.type==="pippo"){
+   for(let p of players){
+    if(!v.used&&distance(p,v)<58){
+     v.used=true;
+     lives=Math.min(10,lives+1);
+     score+=150;
+     burst(v.x,v.y,"#ff729c",35);
+     announce("ПИППО: ДЕРЖИ ЗАПАСНОЕ СЕРДЦЕ!");
+     sound(1000,.3);
+    }
+   }
+  }else{
+   if(v.shot<=0&&rocks.length>0){
+    let target=rocks.reduce((a,b)=>
+     distance(v,a)<distance(v,b)?a:b
+    );
+
+    if(distance(v,target)<340){
+     beams.push({
+      x:v.x,y:v.y,
+      X:target.x,Y:target.y,
+      t:.2
+     });
+
+     burst(target.x,target.y,"#e89cff",22);
+     rocks.splice(rocks.indexOf(target),1);
+     v.shot=1.8;
+     score+=30;
+     sound(520,.1,"sawtooth",.02);
+    }
+   }
+  }
+ }
+
+ visitors=visitors.filter(v=>v.x<1260&&!v.used);
+
+ for(let b of beams)b.t-=dt;
+ beams=beams.filter(b=>b.t>0);
+}
+
+function update(dt){
+ gameTime+=dt;
+ time-=dt;
+ messageTime-=dt;
+ shake=Math.max(0,shake-dt*35);
+
+ if(time<=0){
+  gameOver("Время вышло.");
+  return;
+ }
+
+ for(let p of players){
+  updatePlayer(p,dt);
+  if(!running)return;
+ }
+
+ collidePlayers();
+
+ for(let r of rocks){
+  r.x+=r.vx*dt;
+  r.y+=r.vy*dt;
+  r.angle+=r.spin*dt;
+
+  bounds(r,r.r);
+
+  for(let p of players){
+   let d=distance(r,p);
+
+   if(d<r.r+20){
+    let nx=d?(p.x-r.x)/d:1;
+    let ny=d?(p.y-r.y)/d:0;
+
+    hurt(p,nx,ny);
+    if(!running)return;
+   }
+  }
+ }
+
+ updateAliens(dt);
+ if(!running)return;
+
+ updateVisitors(dt);
+
+ for(let p of particles){
+  p.x+=p.vx*dt;
+  p.y+=p.vy*dt;
+  p.t-=dt;
+ }
+
+ particles=particles.filter(p=>p.t>0);
+}
+
+function drawSpace(){
+ const bg=g.createLinearGradient(0,0,W,H);
+ bg.addColorStop(0,"#080b22");
+ bg.addColorStop(.5,"#131333");
+ bg.addColorStop(1,"#05091b");
+
+ rect(0,0,W,H,bg);
+
+ g.save();
+
+ g.globalAlpha=.28;
+ circle(990,560,220,planetColors[level-1]);
+
+ g.beginPath();
+ g.ellipse(990,560,317,65,-.36,0,Math.PI*2);
+ g.strokeStyle="#ae9aff";
+ g.lineWidth=15;
+ g.stroke();
+
+ circle(1040,520,177,"#101432");
+ g.restore();
+
+ g.save();
+ g.globalAlpha=.15;
+ g.translate(180,270);
+ g.rotate(-.5);
+
+ for(let i=0;i<2;i++){
+  g.beginPath();
+  g.ellipse(0,0,270+i*20,108+i*13,0,0,Math.PI*2);
+  g.strokeStyle="#80d8ff";
+  g.lineWidth=9;
+  g.stroke();
+ }
+
+ for(let i=0;i<30;i++){
+  let a=i*Math.PI/15;
+  line(
+   Math.cos(a)*270,Math.sin(a)*108,
+   Math.cos(a)*290,Math.sin(a)*121,
+   "#80d8ff",5
+  );
+ }
+
+ g.restore();
+
+ for(let s of stars){
+  g.globalAlpha=.45+.35*Math.sin(worldTime*1.8+s.phase);
+  circle(s.x,s.y,s.r,"#e1ecff");
+ }
+
+ g.globalAlpha=1;
+}
+
+function drawReactor(){
+ const x=reactor.x,y=reactor.y;
+ const power=delivered/required;
+
+ g.save();
+ g.translate(x,y);
+
+ circle(0,0,83,"#45eaff0a");
+ circle(0,0,72,"#182944");
+
+ for(let i=0;i<12;i++){
+  let a=i*Math.PI/6+gameTime*.2;
+  line(
+   Math.cos(a)*55,Math.sin(a)*55,
+   Math.cos(a)*74,Math.sin(a)*74,
+   "#3b567d",10
+  );
+ }
+
+ circle(0,0,58,"#253d5a");
+ circle(0,0,49,"#0c2131");
+ ring(0,0,49,"#4eeaff",3);
+
+ g.beginPath();
+ g.arc(0,0,63,-Math.PI/2,-Math.PI/2+power*Math.PI*2);
+ g.strokeStyle="#73ffaf";
+ g.lineWidth=7;
+ g.stroke();
+
+ circle(
+  0,0,
+  35+Math.sin(gameTime*3)*3,
+  "#39ffb625"
+ );
+
+ text("⚡",0,-11,30,"#ffeb54");
+ text(delivered+"/"+required,0,21,21,"#8dffbb");
+
+ text("РЕАКТОР",0,89,15,"#73eaff");
+
+ g.restore();
+}
+
+function drawBattery(b){
+ g.save();
+
+ g.translate(b.x,b.y);
+ g.rotate(Math.sin(worldTime*2+b.phase)*.24);
+
+ let pulse=3*Math.sin(worldTime*3+b.phase);
+
+ circle(0,0,27+pulse,"#ffe95515");
+ ring(0,0,23+pulse,"#ffdb5135",2);
+
+ rect(-6,-21,12,7,"#dbe3ff");
+ rect(-13,-16,26,34,"#ffba30");
+ rect(-10,-13,20,28,"#5d4011");
+ rect(-8,-11,16,24,"#ffe552");
+
+ text("ϟ",0,1,25,"#59330a");
+
+ g.restore();
+}
+
+function drawRock(r){
+ g.save();
+
+ g.translate(r.x,r.y);
+ g.rotate(r.angle);
+
+ g.beginPath();
+
+ for(let i=0;i<10;i++){
+  let a=i*Math.PI/5;
+  let x=Math.cos(a)*r.r*r.shape[i];
+  let y=Math.sin(a)*r.r*r.shape[i];
+
+  if(i===0)g.moveTo(x,y);
+  else g.lineTo(x,y);
+ }
+
+ g.closePath();
+ g.fillStyle="#77748a";
+ g.fill();
+ g.strokeStyle="#aaa2b5";
+ g.lineWidth=2;
+ g.stroke();
+
+ circle(-r.r*.3,-r.r*.2,r.r*.28,"#55516a");
+ circle(r.r*.3,r.r*.27,r.r*.22,"#4c485e");
+ circle(r.r*.3,-r.r*.4,r.r*.12,"#9996a7");
+
+ g.restore();
+}
+
+function drawClown(p){
+ g.save();
+
+ g.translate(p.x,p.y);
+
+ if(p.inv>0&&Math.sin(gameTime*20)>0){
+  g.globalAlpha=.55;
+ }
+
+ g.rotate(clamp(p.vx*.0007,-.35,.35));
+
+ if(p.moving){
+  circle(-11,28,rand(5,9),"#ff7435");
+  circle(11,28,rand(5,9),"#ff7435");
+  circle(-11,28,4,"#ffe285");
+  circle(11,28,4,"#ffe285");
+ }
+
+ rect(-23,-2,46,29,"#59657d");
+ rect(-17,0,34,27,p.color);
+
+ line(-10,20,-16,31,"#293047",9);
+ line(10,20,16,31,"#293047",9);
+
+ circle(-18,31,7,"#ffbb39");
+ circle(18,31,7,"#ffbb39");
+
+ line(-14,7,-26,15,p.color,9);
+ line(14,7,26,15,p.color,9);
+
+ circle(-27,16,6,"#f3f5ff");
+ circle(27,16,6,"#f3f5ff");
+
+ rect(-13,12,26,5,"#ffdd55");
+
+ circle(0,-10,28,"#a6daff30");
+ ring(0,-10,28,"#a2d5ea",2);
+
+ for(let i=0;i<8;i++){
+  let a=Math.PI+i*Math.PI/7;
+
+  circle(
+   Math.cos(a)*19,
+   -10+Math.sin(a)*17,
+   8,
+   p.color
+  );
+ }
+
+ circle(-20,-7,9,p.color);
+ circle(20,-7,9,p.color);
+
+ circle(0,-9,18,"#fff0e1");
+
+ circle(-7,-12,4,"#ffffff");
+ circle(7,-12,4,"#ffffff");
+
+ circle(-7+p.facing,-12,2.6,"#222039");
+ circle(7+p.facing,-12,2.6,"#222039");
+
+ g.beginPath();
+ g.arc(0,-5,9,.15,Math.PI-.15);
+ g.strokeStyle="#be3050";
+ g.lineWidth=3;
+ g.stroke();
+
+ circle(0,-6,6.5,"#ff213e");
+ circle(-2,-8,2,"#fff6eb");
+
+ circle(0,10,3,"#ffdd51");
+
+ g.restore();
+
+ text(p.name,p.x,p.y-54,15,p.color);
+
+ if(p.battery){
+  drawBattery({x:p.x+30,y:p.y-32,phase:0});
+  line(
+   p.x,p.y+39,
+   p.x+(600-p.x)*.10,
+   p.y+39+(390-p.y)*.10,
+   "#70ffaf",3
+  );
+ }
+
+ rect(p.x-20,p.y+42,40,5,"#303753");
+ rect(p.x-20,p.y+42,40*(1-p.dash/2.2),5,p.color);
+}
+
+function drawAlien(a){
+ g.save();
+ g.translate(a.x,a.y+Math.sin(worldTime*4+a.phase)*3);
+
+ if(a.stun>0){
+  g.rotate(.7);
+  text("★  ★",-5,-34,16,"#ffdf51");
+ }
+
+ circle(0,-7,21,"#89ff8f");
+ circle(-8,-10,6,"#22213b");
+ circle(8,-10,6,"#22213b");
+ circle(-9,-12,2,"#fff");
+ circle(7,-12,2,"#fff");
+
+ g.beginPath();
+ g.ellipse(0,6,31,12,0,0,Math.PI*2);
+ g.fillStyle="#a064e7";
+ g.fill();
+
+ for(let i=-2;i<=2;i++){
+  circle(i*10,7,3,"#ffe26a");
+ }
+
+ circle(0,16,7,"#55faef");
+
+ text("ЖМЫХ",0,35,12,"#99ffab");
+
+ g.restore();
+}
+
+function drawVisitor(v){
+ g.save();
+ g.translate(v.x,v.y);
+
+ if(v.type==="pippo"){
+  circle(0,0,33,"#ff99bc20");
+
+  for(let i=-2;i<=2;i++){
+   const x=i*10;
+
+   line(
+    x,7,
+    x+Math.sin(gameTime*5+i)*7,24,
+    "#f88bb2",8
+   );
+  }
+
+  circle(0,-6,23,"#ee78ae");
+
+  circle(-8,-8,7,"#fff");
+  circle(8,-8,7,"#fff");
+
+  circle(-6,-8,3,"#291d45");
+  circle(10,-8,3,"#291d45");
+
+  rect(-17,-31,34,11,"#ffd955");
+  rect(-24,-23,48,6,"#ffbc39");
+
+  line(17,4,33,-16,"#cbd7e8",5);
+  ring(35,-19,6,"#cbd7e8",4);
+
+  text("ПИППО +♥",0,-48,15,"#ff9dc7");
+
+ }else{
+  circle(0,0,34,"#b56bff25");
+
+  rect(-17,-9,34,34,"#803cc3");
+  rect(-25,-2,12,22,"#bb83ff");
+  rect(13,-2,12,22,"#bb83ff");
+
+  circle(0,-17,22,"#7140bc");
+
+  rect(-17,-23,34,13,"#34edff");
+  rect(-12,-20,24,4,"#c6ffff");
+
+  circle(0,7,8,"#d89bff");
+  rect(16,8,27,9,"#8b94af");
+
+  text("БРОНЕКЕКС",0,-50,14,"#d5a5ff");
+ }
+
+ g.restore();
+}
+
+function drawHud(){
+ rect(0,0,W,72,"#0b1028f5");
+
+ line(0,71,W,71,"#36436d",2);
+
+ text("🤡 "+level+"/10",25,25,22,"#ffdc63","left");
+ text(names[level-1],25,51,14,"#b7bfdf","left");
+
+ text("♥ "+lives,315,35,27,"#ff647c");
+
+ text("⚡ "+delivered+"/"+required,463,35,23,"#ffe063");
+
+ let total=Math.max(0,Math.ceil(time));
+ let minutes=Math.floor(total/60);
+ let secs=String(total%60).padStart(2,"0");
+
+ text(
+  minutes+":"+secs,
+  635,35,29,
+  time<20?"#ff5168":"#ffffff"
+ );
+
+ text("ОЧКИ: "+score,833,35,21,"#89eaff");
+
+ text("ESC — ПАУЗА",1170,24,15,"#a7b1d6","right");
+ text("M — ЗВУК: "+(muted?"ВЫКЛ":"ВКЛ"),1170,48,13,"#7888b6","right");
+
+ if(messageTime>0){
+  g.globalAlpha=clamp(messageTime*2,0,1);
+
+  rect(180,89,840,42,"#10152de8");
+  text(message,600,110,17,"#fff2b4");
+
+  g.globalAlpha=1;
+ }
+
+ if(level===1&&gameTime<14){
+  rect(250,670,700,40,"#111833dc");
+
+  text(
+   "Соберите жёлтые батареи и летите к реактору в центре!",
+   600,690,17,"#a9efff"
+  );
+ }
+}
+
+function draw(){
+ drawSpace();
+
+ g.save();
+
+ g.translate(
+  rand(-shake/2,shake/2),
+  rand(-shake/2,shake/2)
+ );
+
+ drawReactor();
+
+ for(let b of batteries)drawBattery(b);
+ for(let r of rocks)drawRock(r);
+ for(let a of aliens)drawAlien(a);
+ for(let v of visitors)drawVisitor(v);
+
+ for(let b of beams){
+  line(b.x,b.y,b.X,b.Y,"#bd52ff",8);
+  line(b.x,b.y,b.X,b.Y,"#ffffff",3);
+ }
+
+ for(let p of players)drawClown(p);
+
+ for(let p of particles){
+  g.globalAlpha=clamp(p.t*3,0,1);
+  circle(p.x,p.y,p.size,p.color);
+ }
+
+ g.globalAlpha=1;
+
+ g.restore();
+
+ drawHud();
+}
+
+window.addEventListener("keydown",e=>{
+ if(running&&controls.flat().includes(e.code)){
+  e.preventDefault();
+ }
+
+ keys[e.code]=true;
+
+ if(e.repeat)return;
+
+ if(e.code==="Escape"&&running){
+  pause();
+ }
+
+ if(e.code==="KeyM"){
+  muted=!muted;
+ }
+});
+
+window.addEventListener("keyup",e=>{
+ keys[e.code]=false;
+});
+
+window.addEventListener("blur",()=>{
+ for(let k in keys)keys[k]=false;
+ if(running)pause();
+});
+
+document.getElementById("play").addEventListener("click",startGame);
+
+let last=performance.now();
+
+function loop(now){
+ let dt=Math.min((now-last)/1000,.04);
+ last=now;
+ worldTime+=dt;
+
+ if(running){
+  let steps=Math.max(1,Math.ceil(dt/.008));
+
+  for(let i=0;i<steps;i++){
+   if(!running)break;
+   update(dt/steps);
+  }
+ }
+
+ draw();
+ requestAnimationFrame(loop);
+}
+
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
