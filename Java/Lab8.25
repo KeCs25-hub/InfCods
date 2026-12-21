@@ -1,0 +1,49 @@
+#include <iostream>
+#include <fstream>
+#include <string>
+#include <cctype>
+
+using namespace std;
+
+int main() {
+    setlocale(LC_ALL, "Russian");
+
+    ifstream in("input.txt");
+    if (!in.is_open()) {
+        cout << "Не удалось открыть файл input.txt" << endl;
+        return 1;
+    }
+
+    ofstream out("output.txt");
+    if (!out.is_open()) {
+        cout << "Не удалось создать файл output.txt" << endl;
+        return 1;
+    }
+
+    string line;
+    bool newSentence = true; // В начале текста начинается первое предложение
+
+    while (getline(in, line)) {
+        for (size_t i = 0; i < line.size(); i++) {
+            unsigned char ch = static_cast<unsigned char>(line[i]);
+
+            if (ch == '.') {
+                newSentence = true; // После точки следующее предложение
+            } else if (isalpha(ch)) {
+                if (newSentence) {
+                    line[i] = static_cast<char>(toupper(ch));
+                    newSentence = false;
+                } else {
+                    line[i] = static_cast<char>(tolower(ch));
+                }
+            }
+        }
+        out << line << '\n';
+    }
+
+    in.close();
+    out.close();
+
+    cout << "Готово. Результат записан в output.txt" << endl;
+    return 0;
+}
