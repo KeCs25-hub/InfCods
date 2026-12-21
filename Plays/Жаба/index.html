@@ -1,0 +1,1410 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SPACE CLOWNS 3D</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;
+ overflow:hidden;
+ background:#10182b;
+ color:white;
+ font-family:Arial,sans-serif;
+}
+canvas{display:block}
+#menu{
+ position:fixed;
+ inset:0;
+ display:flex;
+ align-items:center;
+ justify-content:center;
+ flex-direction:column;
+ text-align:center;
+ z-index:10;
+ padding:25px;
+ background:radial-gradient(ellipse,#26375bdc,#080e20ee);
+}
+h1{
+ font-size:clamp(30px,6vw,85px);
+ font-weight:1000;
+ margin:10px;
+ letter-spacing:-3px;
+ text-shadow:0 6px #7837c4,0 11px #34205d;
+ transform:rotate(-3deg);
+}
+h2{color:#83eaff}
+p{
+ max-width:800px;
+ line-height:1.7;
+ color:#d1dafa;
+ white-space:pre-line;
+}
+button{
+ padding:16px 30px;
+ border:0;
+ background:#ffda55;
+ color:#282038;
+ border-radius:13px;
+ font-size:19px;
+ font-weight:900;
+ box-shadow:0 6px #a86527;
+ margin:10px;
+ cursor:pointer;
+}
+button:hover{background:#fff0a3}
+button:disabled{opacity:.6}
+#icon{font-size:75px}
+#hud{
+ position:fixed;
+ inset:0;
+ pointer-events:none;
+ display:none;
+ z-index:3;
+}
+.panel{
+ background:#10182cda;
+ border:1px solid #b7dfff24;
+ border-radius:12px;
+ padding:15px;
+}
+#stats{
+ position:absolute;
+ left:18px;
+ top:18px;
+ font-size:18px;
+ font-weight:bold;
+ line-height:1.7;
+}
+#people{
+ position:absolute;
+ right:18px;
+ top:18px;
+ line-height:1.9;
+}
+#cross{
+ position:absolute;
+ left:50%;
+ top:50%;
+ transform:translate(-50%,-50%);
+ font-size:27px;
+ text-shadow:1px 1px 4px black;
+}
+#message{
+ position:absolute;
+ top:18%;
+ width:100%;
+ text-align:center;
+ font-size:20px;
+ font-weight:900;
+ text-shadow:0 2px 4px black;
+ color:#ffe889;
+}
+#bottom{
+ position:absolute;
+ bottom:20px;
+ left:50%;
+ transform:translateX(-50%);
+ text-align:center;
+ min-width:370px;
+ line-height:1.7;
+}
+#help{
+ position:absolute;
+ bottom:20px;
+ left:18px;
+ line-height:1.7;
+ font-size:13px;
+ color:#d6e7ff;
+}
+#danger{
+ position:absolute;
+ inset:0;
+ box-shadow:inset 0 0 130px #ff133b;
+ opacity:0;
+}
+#fps{
+ position:absolute;
+ right:18px;
+ bottom:16px;
+ font-size:13px;
+}
+</style>
+</head>
+<body>
+<div id="menu">
+<div id="icon">🤡 🚀 🤡</div>
+<h1 id="title">SPACE CLOWNS 3D</h1>
+<h2 id="subtitle">ПОСЛЕДНЯЯ РАБОЧАЯ СМЕНА</h2>
+<p id="description">Загрузка трёхмерного движка...</p>
+<div id="buttons"></div>
+</div>
+
+<div id="hud">
+<div id="danger"></div>
+<div id="stats" class="panel"></div>
+<div id="people" class="panel"></div>
+<div id="cross">+</div>
+<div id="message"></div>
+<div id="bottom" class="panel"></div>
+<div id="help" class="panel">
+WASD — ходьба<br>
+Shift — бег<br>
+Space — прыжок<br>
+ЛКМ / E — взять<br>
+ПКМ — бросить<br>
+F — фонарик<br>
+G — нос<br>
+E — оживить друга
+</div>
+<div id="fps"></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.159.0/three.min.js"></script>
+
+<script>
+const $=id=>document.getElementById(id);
+
+let scene,camera,renderer,flash;
+let token=null;
+let data=null;
+let map=null;
+let me=null;
+let yaw=0,pitch=0;
+let keys={};
+let actions=[];
+let syncing=false;
+let currentScreen="";
+let lastEvent=0;
+let messageUntil=0;
+let showPeople=true;
+let audio=null;
+let lastDanger=0;
+let frameCount=0;
+let fpsTime=performance.now();
+let quality=1;
+
+const objects=new Map();
+const mats=new Map();
+
+let cube,sphere,cylinder;
+let greenZone;
+let skyPlanet;
+
+function menu(title,sub,desc,buttons=[]){
+ $("menu").style.display="flex";
+ $("title").textContent=title;
+ $("subtitle").textContent=sub;
+ $("description").textContent=desc;
+
+ $("buttons").innerHTML="";
+
+ for(const [name,fn] of buttons){
+  let b=document.createElement("button");
+  b.textContent=name;
+  b.onclick=fn;
+  $("buttons").appendChild(b);
+ }
+}
+
+function sound(f,d=.15,type="sine",volume=.04){
+ if(!audio)return;
+
+ try{
+  const o=audio.createOscillator();
+  const v=audio.createGain();
+
+  o.type=type;
+  o.frequency.value=f;
+  o.connect(v);
+  v.connect(audio.destination);
+
+  v.gain.setValueAtTime(volume,audio.currentTime);
+  v.gain.exponentialRampToValueAtTime(
+   .0001,audio.currentTime+d
+  );
+
+  o.start();
+  o.stop(audio.currentTime+d);
+ }catch(e){}
+}
+
+function enableSound(){
+ try{
+  if(!audio){
+   const AC=window.AudioContext||window.webkitAudioContext;
+   if(AC)audio=new AC();
+  }
+
+  if(audio)audio.resume();
+ }catch(e){}
+}
+
+function mat(color,glow=false){
+ let key=color+"_"+glow;
+
+ if(!mats.has(key)){
+  mats.set(
+   key,
+   glow?
+    new THREE.MeshBasicMaterial({color}):
+    new THREE.MeshLambertMaterial({
+     color,
+     flatShading:true
+    })
+  );
+ }
+
+ return mats.get(key);
+}
+
+function mesh(parent,geometry,color,x,y,z,sx,sy,sz,glow=false){
+ const m=new THREE.Mesh(geometry,mat(color,glow));
+
+ m.position.set(x,y,z);
+ m.scale.set(sx,sy,sz);
+
+ parent.add(m);
+
+ return m;
+}
+
+function box(parent,x,y,z,w,h,d,color,glow=false){
+ return mesh(parent,cube,color,x,y,z,w,h,d,glow);
+}
+
+function ball(parent,x,y,z,r,color,glow=false){
+ return mesh(parent,sphere,color,x,y,z,r,r,r,glow);
+}
+
+function tube(parent,x,y,z,r,h,color,glow=false){
+ return mesh(parent,cylinder,color,x,y,z,r,h,r,glow);
+}
+
+function label(parent,value,color="#ffffff"){
+ const c=document.createElement("canvas");
+
+ c.width=512;
+ c.height=100;
+
+ const ctx=c.getContext("2d");
+
+ ctx.textAlign="center";
+ ctx.textBaseline="middle";
+ ctx.font="900 44px Arial";
+ ctx.lineWidth=7;
+ ctx.strokeStyle="#131c32";
+ ctx.strokeText(value,256,50);
+ ctx.fillStyle=color;
+ ctx.fillText(value,256,50);
+
+ const texture=new THREE.CanvasTexture(c);
+ texture.colorSpace=THREE.SRGBColorSpace;
+
+ const sprite=new THREE.Sprite(
+  new THREE.SpriteMaterial({
+   map:texture,
+   transparent:true,
+   depthWrite:false
+  })
+ );
+
+ sprite.scale.set(3.2,.625,1);
+ parent.add(sprite);
+
+ return sprite;
+}
+
+function shadow(parent,size){
+ const m=new THREE.Mesh(
+  new THREE.CircleGeometry(size,16),
+  new THREE.MeshBasicMaterial({
+   color:0x101526,
+   transparent:true,
+   opacity:.28,
+   depthWrite:false
+  })
+ );
+
+ m.rotation.x=-Math.PI/2;
+ m.position.y=.025;
+ parent.add(m);
+}
+
+function init3D(){
+ scene=new THREE.Scene();
+
+ scene.background=new THREE.Color(0x89b5d1);
+
+ scene.fog=new THREE.FogExp2(0x9ab9d0,.017);
+
+ camera=new THREE.PerspectiveCamera(
+  78,innerWidth/innerHeight,.055,260
+ );
+
+ camera.rotation.order="YXZ";
+
+ renderer=new THREE.WebGLRenderer({
+  antialias:true,
+  powerPreference:"high-performance"
+ });
+
+ renderer.setPixelRatio(Math.min(devicePixelRatio,1.25));
+ renderer.setSize(innerWidth,innerHeight);
+
+ renderer.outputColorSpace=THREE.SRGBColorSpace;
+ renderer.toneMapping=THREE.ACESFilmicToneMapping;
+ renderer.toneMappingExposure=1.05;
+
+ document.body.appendChild(renderer.domElement);
+
+ cube=new THREE.BoxGeometry(1,1,1);
+ sphere=new THREE.IcosahedronGeometry(1,1);
+ cylinder=new THREE.CylinderGeometry(1,1,1,10);
+
+ scene.add(new THREE.HemisphereLight(
+  0xc9e8ff,0x72627d,1.8
+ ));
+
+ const sun=new THREE.DirectionalLight(0xffebc7,2.15);
+ sun.position.set(45,70,15);
+
+ scene.add(sun);
+
+ const fill=new THREE.DirectionalLight(0x9dcaff,.5);
+ fill.position.set(-20,15,-20);
+
+ scene.add(fill);
+
+ flash=new THREE.SpotLight(
+  0xffefc6,48,28,Math.PI/6,.55,1.2
+ );
+
+ flash.visible=false;
+
+ scene.add(flash);
+ scene.add(flash.target);
+
+ const sky=new THREE.Mesh(
+  new THREE.SphereGeometry(180,32,20),
+  new THREE.ShaderMaterial({
+   side:THREE.BackSide,
+   depthWrite:false,
+   vertexShader:`
+    varying vec3 v;
+    void main(){
+     v=position;
+     gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+    }
+   `,
+   fragmentShader:`
+    varying vec3 v;
+    void main(){
+     float h=clamp(normalize(v).y,0.,1.);
+     vec3 a=vec3(.52,.72,.88);
+     vec3 b=vec3(.055,.08,.24);
+     gl_FragColor=vec4(mix(a,b,pow(h,.65)),1.);
+    }
+   `
+  })
+ );
+
+ sky.position.set(36,0,28);
+
+ scene.add(sky);
+
+ const starPositions=[];
+
+ for(let i=0;i<900;i++){
+  const a=Math.random()*Math.PI*2;
+  const elevation=Math.random()*1.35+.12;
+  const r=125;
+
+  starPositions.push(
+   36+Math.cos(a)*Math.cos(elevation)*r,
+   Math.sin(elevation)*r,
+   28+Math.sin(a)*Math.cos(elevation)*r
+  );
+ }
+
+ const starsGeo=new THREE.BufferGeometry();
+
+ starsGeo.setAttribute(
+  "position",
+  new THREE.Float32BufferAttribute(starPositions,3)
+ );
+
+ scene.add(new THREE.Points(
+  starsGeo,
+  new THREE.PointsMaterial({
+   color:0xffffff,
+   size:.24,
+   fog:false
+  })
+ ));
+
+ skyPlanet=new THREE.Mesh(
+  new THREE.IcosahedronGeometry(19,2),
+  new THREE.MeshLambertMaterial({
+   color:0xd69bdf,
+   flatShading:true,
+   fog:false
+  })
+ );
+
+ skyPlanet.position.set(83,52,-54);
+ scene.add(skyPlanet);
+
+ const ring=new THREE.Mesh(
+  new THREE.RingGeometry(24,32,56),
+  new THREE.MeshBasicMaterial({
+   color:0xffd9ac,
+   transparent:true,
+   opacity:.72,
+   side:THREE.DoubleSide,
+   fog:false
+  })
+ );
+
+ ring.rotation.x=1.18;
+ ring.rotation.y=.25;
+
+ skyPlanet.add(ring);
+
+ for(let i=0;i<45;i++){
+  let a=i/45*Math.PI*2;
+
+  let rock=new THREE.Mesh(
+   new THREE.ConeGeometry(
+    7+Math.random()*8,
+    10+Math.random()*21,
+    6
+   ),
+   mat(i%2?0x7387ad:0x8798bf)
+  );
+
+  rock.position.set(
+   36+Math.cos(a)*66,
+   -2,
+   28+Math.sin(a)*66
+  );
+
+  scene.add(rock);
+ }
+
+ camera.position.set(36,5,58);
+ camera.lookAt(36,1,25);
+}
+
+function buildMap(){
+ const wallColors=[
+  0x6388a2,
+  0x7396ae,
+  0x7a8fa7,
+  0x60829d,
+  0x8d9fb1
+ ];
+
+ const batches=new Map();
+
+ function block(x,y,z,w,h,d,color,glow=false){
+  const key=color+"_"+glow;
+
+  if(!batches.has(key)){
+   batches.set(key,{color,glow,matrices:[]});
+  }
+
+  const m=new THREE.Matrix4();
+
+  m.makeScale(w,h,d);
+  m.setPosition(x,y,z);
+
+  batches.get(key).matrices.push(m);
+ }
+
+ for(let z=0;z<map.length;z++){
+  for(let x=0;x<map[z].length;x++){
+   const X=x*4,Z=z*4;
+
+   block(
+    X,-.13,Z,3.98,.25,3.98,
+    (x+z)%2?0x8297a8:0x8da2b1
+   );
+
+   if(map[z][x]==="#"){
+    let edge=x===0||z===0||
+     x===map[z].length-1||z===map.length-1;
+
+    let h=edge?5.2:4.6;
+
+    block(
+     X,h/2,Z,
+     4,h,4,
+     wallColors[(x*7+z*3)%wallColors.length]
+    );
+
+    block(X,.28,Z,4.03,.54,4.03,0x344a64);
+
+    block(X,h-.14,Z,4.08,.28,4.08,0xbed2dd);
+
+    block(X,2.9,Z,4.035,.2,4.035,0xf4b258);
+
+    const accents=[
+     0xe66d4d,
+     0x34bfae,
+     0x557db4,
+     0xd9aa45
+    ];
+
+    if(!edge&&(x+z)%3===0){
+     block(
+      X,1.6,Z,
+      4.05,1.15,4.05,
+      accents[(x+z)%4]
+     );
+    }
+
+    if((x+z)%4===0){
+     block(X,h+.1,Z,2.3,.15,2.3,0x90e9ff,true);
+    }
+
+    if(edge&&(x+z)%5===0){
+     block(X,4.5,Z,.45,6,.45,0x445873);
+     block(X,7.6,Z,.76,.3,.76,0xff645d,true);
+    }
+   }else{
+    if((x*3+z)%6===0){
+     block(X,.012,Z,2.8,.02,.13,0xffd56f);
+    }
+
+    if((x+z)%5===0){
+     block(X,.014,Z,.14,.02,2.6,0x61798c);
+    }
+   }
+  }
+ }
+
+ for(const b of batches.values()){
+  const m=new THREE.InstancedMesh(
+   cube,
+   mat(b.color,b.glow),
+   b.matrices.length
+  );
+
+  b.matrices.forEach((matrix,i)=>{
+   m.setMatrixAt(i,matrix);
+  });
+
+  m.instanceMatrix.needsUpdate=true;
+
+  scene.add(m);
+ }
+
+ tube(scene,36,.04,52,4.3,.08,0x21ae89);
+
+ greenZone=new THREE.Mesh(
+  new THREE.RingGeometry(4.05,4.3,40),
+  mat(0x66ffb4,true)
+ );
+
+ greenZone.rotation.x=-Math.PI/2;
+ greenZone.position.set(36,.095,52);
+
+ scene.add(greenZone);
+
+ const sign=new THREE.Group();
+
+ sign.position.set(36,3,53.4);
+ scene.add(sign);
+
+ box(sign,0,0,0,6,.92,.2,0x174b59);
+
+ const signLabel=label(sign,"ЭВАКУАЦИЯ","#9effc5");
+ signLabel.position.set(0,0,-.15);
+ signLabel.scale.set(5,.98,1);
+
+ for(let x of [32.5,39.5]){
+  box(scene,x,1.65,53.5,.25,3.3,.25,0x31475d);
+  box(scene,x,3.4,53.5,.5,.3,.5,0x74ffc1,true);
+ }
+
+ for(let z of [8,24,40]){
+  const group=new THREE.Group();
+
+  group.position.set(3,3.3,z);
+  scene.add(group);
+
+  const txt=label(group,"СЕКТОР "+(z/8+1),"#ffdf85");
+  txt.scale.set(3.7,.72,1);
+ }
+}
+
+function clown(p){
+ const group=new THREE.Group();
+
+ shadow(group,.58);
+
+ box(group,0,.91,0,.68,.84,.45,p.color);
+
+ box(group,0,.66,0,.73,.15,.5,0x293749);
+
+ box(group,0,.68,-.26,.19,.14,.05,0xf6be43);
+
+ box(group,0,1,.25,.55,.64,.2,0x53637d);
+
+ const legs=[];
+
+ for(let s of [-1,1]){
+  box(group,s*.42,1,0,.19,.62,.26,p.color);
+
+  ball(group,s*.45,.66,0,.15,0xf4f6ff);
+
+  let leg=new THREE.Group();
+
+  leg.position.set(s*.2,.58,0);
+
+  box(leg,0,-.21,0,.25,.42,.29,0x33435c);
+  box(leg,0,-.43,-.1,.32,.23,.53,0xffaf35);
+
+  group.add(leg);
+  legs.push(leg);
+ }
+
+ ball(group,0,1.63,0,.4,0xffe1cb);
+
+ for(let i=0;i<9;i++){
+  const a=i*Math.PI/8;
+
+  ball(
+   group,
+   Math.cos(a)*.39,
+   1.66+Math.sin(a)*.34,
+   .04,
+   .17,
+   p.color
+  );
+ }
+
+ for(let s of [-1,1]){
+  ball(group,s*.14,1.7,-.33,.105,0xffffff);
+  ball(group,s*.14,1.7,-.413,.048,0x192236);
+
+  ball(group,s*.23,1.55,-.30,.07,0xff7987);
+ }
+
+ const nose=ball(group,0,1.57,-.43,.14,0xff183d);
+
+ box(group,0,1.42,-.35,.22,.045,.055,0xb52b47);
+
+ ball(group,0,1.25,-.25,.09,0xffdf47);
+
+ const tag=label(group,p.name);
+
+ tag.position.y=2.45;
+
+ group.userData={legs,nose,tag};
+
+ return group;
+}
+
+function monster(type){
+ const group=new THREE.Group();
+
+ shadow(group,.85);
+
+ if(type==="eye"){
+  const dark=0x202036;
+
+  box(group,0,1.8,0,.65,1.7,.49,dark);
+
+  for(let s of [-1,1]){
+   const arm=box(
+    group,s*.62,1.53,0,
+    .17,2.28,.21,dark
+   );
+
+   arm.rotation.z=s*.11;
+
+   box(group,s*.24,.62,0,.21,1.25,.24,dark);
+
+   for(let i=0;i<3;i++){
+    box(
+     group,
+     s*.72+(i-1)*.09,
+     .28,-.04,
+     .045,.4,.07,
+     0x151526
+    );
+   }
+  }
+
+  ball(group,0,2.99,0,.72,0x25263f);
+
+  ball(group,0,3,-.44,.48,0xf8f8eb,true);
+  ball(group,0,3,-.81,.25,0xe73751,true);
+  ball(group,0,3,-.99,.11,0x100f20);
+
+  box(group,0,2.18,-.27,.12,.44,.04,0xb53659,true);
+ }else{
+  ball(group,0,.96,0,.87,0xbe304b);
+
+  box(group,0,.94,-.63,1.28,.74,.45,0x281625);
+
+  for(let i=0;i<7;i++){
+   let x=(i-3)*.17;
+
+   box(group,x,1.22,-.9,.12,.23,.16,0xfff3cf);
+   box(group,x,.65,-.9,.12,.23,.16,0xfff3cf);
+  }
+
+  for(let s of [-1,1]){
+   ball(group,s*.35,1.56,-.28,.25,0xffffde);
+   ball(group,s*.35,1.57,-.49,.12,0x1a162b);
+
+   box(group,s*.55,.33,0,.3,.65,.38,0x6e2039);
+
+   box(group,s*.85,1,0,.23,.75,.29,0xa02740);
+  }
+ }
+
+ return group;
+}
+
+function cargo(item){
+ const group=new THREE.Group();
+
+ box(group,0,0,0,.87,.86,.75,item.color);
+
+ for(const y of [-.34,.34]){
+  box(group,0,y,0,.93,.12,.81,0x344a63);
+ }
+
+ box(group,0,0,-.39,.42,.35,.045,0x1c3445);
+
+ box(group,0,0,-.42,.25,.17,.035,item.color,true);
+
+ for(let x of [-.22,.22]){
+  box(group,x,.5,0,.07,.2,.08,0x31455a);
+ }
+
+ box(group,0,.59,0,.5,.07,.08,0x31455a);
+
+ const tag=label(group,"$"+item.value,"#ffe187");
+
+ tag.position.set(0,1.05,0);
+ tag.scale.set(1.7,.34,1);
+
+ group.userData.tag=tag;
+
+ return group;
+}
+
+function entity(key,create,x,y,z){
+ if(!objects.has(key)){
+  const obj=create();
+
+  obj.position.set(x,y,z);
+  scene.add(obj);
+  objects.set(key,obj);
+ }
+
+ let obj=objects.get(key);
+
+ obj.visible=true;
+
+ return obj;
+}
+
+function updateEntities(dt){
+ if(!data||!me)return;
+
+ const t=performance.now()*.001;
+ const smooth=1-Math.exp(-18*dt);
+
+ const used=new Set();
+
+ for(const p of data.players){
+  if(p.id===data.you)continue;
+
+  const key="p"+p.id;
+  used.add(key);
+
+  const o=entity(key,()=>clown(p),p.x,p.y,p.z);
+
+  o.position.lerp(
+   new THREE.Vector3(p.x,p.y,p.z),
+   smooth
+  );
+
+  o.rotation.y=p.yaw;
+  o.rotation.z=p.down?Math.PI/2:0;
+
+  if(p.down)o.position.y=.38;
+
+  const moving=Math.abs(p.moveX)+Math.abs(p.moveZ)>0;
+
+  o.userData.legs.forEach((leg,i)=>{
+   leg.rotation.x=moving?
+    Math.sin(t*11+i*Math.PI)*.53:0;
+  });
+
+  let size=p.horn>1.1?.23:.14;
+
+  o.userData.nose.scale.setScalar(size);
+ }
+
+ data.monsters.forEach((m,i)=>{
+  const key="m"+i;
+
+  used.add(key);
+
+  const o=entity(key,()=>monster(m.type),m.x,0,m.z);
+
+  o.position.lerp(
+   new THREE.Vector3(
+    m.x,
+    m.frozen?0:Math.sin(t*5)*.025,
+    m.z
+   ),
+   smooth
+  );
+
+  o.rotation.y=m.yaw;
+ });
+
+ for(const item of data.items){
+  if(item.sold)continue;
+
+  const key="i"+item.id;
+
+  used.add(key);
+
+  const o=entity(
+   key,()=>cargo(item),
+   item.x,item.y,item.z
+  );
+
+  if(item.owner===data.you){
+   const offset=new THREE.Vector3(.48,-.38,-1.1);
+
+   offset.applyQuaternion(camera.quaternion);
+
+   o.position.copy(camera.position).add(offset);
+   o.quaternion.copy(camera.quaternion);
+   o.scale.setScalar(.68);
+
+   o.userData.tag.visible=false;
+  }else{
+   o.scale.setScalar(1);
+   o.userData.tag.visible=true;
+   o.rotation.set(0,t*.25,0);
+
+   let x=item.x,z=item.z;
+
+   if(item.owner>=0){
+    const p=data.players.find(p=>p.id===item.owner);
+
+    if(p){
+     x-=Math.sin(p.yaw)*.9;
+     z-=Math.cos(p.yaw)*.9;
+    }
+   }
+
+   o.position.lerp(
+    new THREE.Vector3(x,item.y,z),
+    smooth
+   );
+  }
+ }
+
+ for(const [key,o] of objects){
+  if(!used.has(key))o.visible=false;
+ }
+}
+
+function updateCamera(dt){
+ if(!me||!data)return;
+
+ const target=new THREE.Vector3(
+  me.x,
+  me.y+(me.down?.5:1.65),
+  me.z
+ );
+
+ if(camera.position.distanceTo(target)>7){
+  camera.position.copy(target);
+ }else{
+  camera.position.lerp(
+   target,
+   1-Math.exp(-28*dt)
+  );
+ }
+
+ camera.rotation.set(
+  pitch,
+  yaw,
+  me.down?.55:0,
+  "YXZ"
+ );
+
+ if(!me.down&&(keys.KeyW||keys.KeyS||keys.KeyA||keys.KeyD)){
+  camera.position.y+=Math.sin(performance.now()*.012)*.008;
+ }
+
+ flash.visible=me.light;
+
+ flash.position.copy(camera.position);
+
+ const direction=new THREE.Vector3(0,0,-1);
+
+ direction.applyQuaternion(camera.quaternion);
+
+ flash.target.position.copy(camera.position).add(
+  direction.multiplyScalar(12)
+ );
+
+ if(greenZone){
+  greenZone.scale.setScalar(
+   1+Math.sin(performance.now()*.003)*.018
+  );
+ }
+
+ let danger=0;
+
+ for(const monster of data.monsters){
+  if(!monster.awake)continue;
+
+  let d=Math.hypot(
+   me.x-monster.x,
+   me.z-monster.z
+  );
+
+  danger=Math.max(danger,1-d/10);
+ }
+
+ $("danger").style.opacity=Math.max(0,danger*.8);
+
+ if(danger>.4&&performance.now()-lastDanger>850){
+  sound(65,.24,"sine",.07);
+  lastDanger=performance.now();
+ }
+}
+
+function hud(){
+ if(!data||!me)return;
+
+ const min=Math.floor(data.time/60);
+ const sec=String(data.time%60).padStart(2,"0");
+
+ $("stats").innerHTML=
+  "📦 КВОТА: <span style='color:#8dffb6'>$"+
+  data.money+" / $"+data.quota+"</span><br>"+
+  "⏱ "+min+":"+sec+"<br>"+
+  "🔦 "+(me.light?"ВКЛ":"ВЫКЛ");
+
+ $("people").style.display=showPeople?"block":"none";
+
+ $("people").innerHTML=data.players.map(p=>{
+  const color="#"+p.color.toString(16).padStart(6,"0");
+
+  return "<span style='color:"+color+"'>● "+p.name+
+   "</span> "+(p.down?"💀":p.carry>=0?"📦":"♥");
+ }).join("<br>");
+
+ let info="Найдите ценный груз";
+
+ if(me.down){
+  info="💀 Вы ранены. Друг должен подойти и нажать E.";
+ }else if(me.carry>=0){
+  const item=data.items.find(i=>i.id===me.carry);
+
+  info=item?
+   "📦 "+item.name+" — $"+item.value:
+   "Груз";
+
+  let dx=36-me.x;
+  let dz=52-me.z;
+
+  let angle=Math.atan2(-dx,-dz)-yaw;
+
+  let a=Math.atan2(Math.sin(angle),Math.cos(angle));
+
+  let arrow=Math.abs(a)<.55?"↑":
+   Math.abs(a)>2.45?"↓":a>0?"←":"→";
+
+  info+="<br>Эвакуация "+arrow+" "+
+   Math.round(Math.hypot(dx,dz))+" м";
+ }else{
+  const friend=data.players.find(p=>
+   p.down&&
+   Math.hypot(me.x-p.x,me.z-p.z)<3
+  );
+
+  const nearby=data.items.find(i=>
+   !i.sold&&i.owner===-1&&
+   Math.hypot(me.x-i.x,me.z-i.z)<3.5
+  );
+
+  if(friend){
+   info="E — воскресить "+friend.name;
+  }else if(nearby){
+   info="E — взять "+nearby.name+" ($"+nearby.value+")";
+  }
+ }
+
+ $("bottom").innerHTML=info;
+
+ const event=data.events[data.events.length-1];
+
+ if(event&&event.id!==lastEvent){
+  lastEvent=event.id;
+
+  $("message").textContent=event.text;
+  messageUntil=performance.now()+3200;
+
+  if(event.text.includes("доставлен")){
+   sound(900,.2);
+  }
+
+  if(event.text.includes("выбыл")){
+   sound(92,.4,"sawtooth");
+  }
+
+  if(event.text.includes("посигналил")){
+   sound(460,.18,"square",.025);
+  }
+ }
+}
+
+function updateScreen(){
+ if(!data)return;
+
+ const host=data.you===data.host;
+
+ if(data.state==="lobby"){
+  if(currentScreen!=="lobby"){
+   currentScreen="lobby";
+
+   menu(
+    "SPACE CLOWNS 3D",
+    "КОМНАТА ОЖИДАНИЯ",
+    "",
+    host?[
+     ["🚀 Начать смену",()=>{
+      enableSound();
+      actions.push("start");
+     }]
+    ]:[]
+   );
+  }
+
+  $("description").textContent=
+   "Игроки: "+data.players.length+"/4\n\n"+
+   data.players.map(p=>
+    "● "+p.name+(p.id===data.you?" — это вы":"")
+   ).join("\n")+
+   "\n\n"+(host?
+    "Дождитесь друзей и нажмите «Начать смену».":
+    "Ожидание запуска ведущим.");
+
+  return;
+ }
+
+ if(data.state==="game"){
+  if(currentScreen!=="game"){
+   currentScreen="game";
+
+   $("hud").style.display="block";
+
+   menu(
+    "СМЕНА НАЧАЛАСЬ",
+    "ВЫ — "+me.name.toUpperCase(),
+    "Собирайте грузы и относите их на зелёную площадку.\n"+
+    "Не отворачивайтесь от существа с огромным глазом!",
+    [["Войти в игру",lockMouse]]
+   );
+  }
+
+  return;
+ }
+
+ if(currentScreen!==data.state){
+  currentScreen=data.state;
+
+  document.exitPointerLock();
+
+  $("hud").style.display="none";
+
+  const won=data.state==="win";
+
+  menu(
+   won?"КВОТА ВЫПОЛНЕНА!":"ВЫ УВОЛЕНЫ!",
+   won?"КОРПОРАЦИЯ ВАМИ ДОВОЛЬНА":"СМЕНА ПРОВАЛЕНА",
+   "Доставлено: $"+data.money+
+   "\nНеобходимая квота: $"+data.quota,
+   host?
+    [["Новая смена",()=>actions.push("start")]]:
+    []
+  );
+ }
+}
+
+async function post(url,body){
+ const response=await fetch(url,{
+  method:"POST",
+  headers:{"Content-Type":"application/json"},
+  body:JSON.stringify(body)
+ });
+
+ const result=await response.json();
+
+ if(result.error)throw new Error(result.error);
+
+ return result;
+}
+
+async function joinGame(){
+ enableSound();
+
+ try{
+  const result=await post("/join",{});
+
+  token=result.token;
+  map=result.map;
+
+  buildMap();
+
+  await sync();
+
+  setInterval(sync,50);
+ }catch(e){
+  menu(
+   "ОШИБКА",
+   "НЕ УДАЛОСЬ ВОЙТИ",
+   e.message,
+   [["Обновить",()=>location.reload()]]
+  );
+ }
+}
+
+async function sync(){
+ if(syncing||!token)return;
+
+ syncing=true;
+
+ const pending=actions.splice(0);
+ const locked=document.pointerLockElement===renderer.domElement;
+
+ try{
+  const result=await post("/sync",{
+   token,
+   yaw,
+   pitch,
+   x:locked?
+    Number(!!keys.KeyD)-Number(!!keys.KeyA):0,
+   z:locked?
+    Number(!!keys.KeyS)-Number(!!keys.KeyW):0,
+   run:!!keys.ShiftLeft,
+   actions:pending
+  });
+
+  data=result;
+  me=data.players.find(p=>p.id===data.you);
+
+  updateScreen();
+
+  if(data.state==="game")hud();
+
+ }catch(e){
+  $("message").textContent="Нет связи с сервером: "+e.message;
+  messageUntil=performance.now()+2500;
+
+  if(e.message.includes("потеряно")){
+   token=null;
+
+   menu(
+    "СВЯЗЬ ПОТЕРЯНА",
+    "",
+    e.message,
+    [["Обновить",()=>location.reload()]]
+   );
+  }
+ }finally{
+  syncing=false;
+ }
+}
+
+function lockMouse(){
+ enableSound();
+
+ renderer.domElement.requestPointerLock();
+}
+
+document.addEventListener("pointerlockchange",()=>{
+ if(!renderer)return;
+
+ if(document.pointerLockElement===renderer.domElement){
+  $("menu").style.display="none";
+ }else{
+  keys={};
+
+  if(data&&data.state==="game"){
+   menu(
+    "ПЕРЕКУР",
+    "ИГРА ПРОДОЛЖАЕТСЯ",
+    "Остальные сотрудники всё ещё находятся на станции.",
+    [["Продолжить",lockMouse]]
+   );
+  }
+ }
+});
+
+document.addEventListener("mousemove",e=>{
+ if(!renderer||
+    document.pointerLockElement!==renderer.domElement)return;
+
+ yaw-=e.movementX*.0024;
+ pitch-=e.movementY*.0024;
+
+ pitch=Math.max(-1.4,Math.min(1.4,pitch));
+});
+
+document.addEventListener("keydown",e=>{
+ keys[e.code]=true;
+
+ if(!renderer||
+    document.pointerLockElement!==renderer.domElement)return;
+
+ if(e.repeat)return;
+
+ if(e.code==="Space"){
+  e.preventDefault();
+  actions.push("jump");
+ }
+
+ if(e.code==="KeyE")actions.push("use");
+ if(e.code==="KeyF")actions.push("light");
+ if(e.code==="KeyP")showPeople=!showPeople;
+
+ if(e.code==="KeyG"){
+  actions.push("horn");
+
+  sound(510,.13,"square",.03);
+
+  setTimeout(()=>{
+   sound(340,.2,"square",.03);
+  },110);
+ }
+});
+
+document.addEventListener("keyup",e=>{
+ keys[e.code]=false;
+});
+
+window.addEventListener("blur",()=>{
+ keys={};
+});
+
+document.addEventListener("mousedown",e=>{
+ if(!renderer||
+    document.pointerLockElement!==renderer.domElement)return;
+
+ if(e.button===0)actions.push("grab");
+ if(e.button===2)actions.push("throw");
+});
+
+document.addEventListener("contextmenu",e=>{
+ e.preventDefault();
+});
+
+window.addEventListener("resize",()=>{
+ if(!renderer)return;
+
+ camera.aspect=innerWidth/innerHeight;
+ camera.updateProjectionMatrix();
+
+ renderer.setSize(innerWidth,innerHeight);
+});
+
+let previous=performance.now();
+
+function render(now){
+ const dt=Math.min(.06,(now-previous)/1000);
+
+ previous=now;
+
+ if(data&&me){
+  updateCamera(dt);
+  updateEntities(dt);
+ }
+
+ if(now>messageUntil){
+  $("message").textContent="";
+ }
+
+ renderer.render(scene,camera);
+
+ frameCount++;
+
+ if(now-fpsTime>1500){
+  const fps=Math.round(frameCount*1000/(now-fpsTime));
+
+  $("fps").textContent=fps+" FPS • LAN";
+
+  if(fps<26&&quality>.65){
+   quality=Math.max(.65,quality-.1);
+
+   renderer.setPixelRatio(
+    Math.min(devicePixelRatio,1.25)*quality
+   );
+  }
+
+  frameCount=0;
+  fpsTime=now;
+ }
+
+ requestAnimationFrame(render);
+}
+
+function boot(){
+ if(typeof THREE==="undefined"){
+  menu(
+   "ОШИБКА ЗАГРУЗКИ",
+   "НЕ ЗАГРУЗИЛСЯ THREE.JS",
+   "Проверьте интернет или сохраните three.min.js рядом с сервером.",
+   [["Повторить",()=>location.reload()]]
+  );
+
+  return;
+ }
+
+ try{
+  init3D();
+
+  menu(
+   "SPACE CLOWNS 3D",
+   "ПОСЛЕДНЯЯ РАБОЧАЯ СМЕНА",
+   "Кооперативный космический хоррор\n"+
+   "1–4 игрока • Локальная сеть\n\n"+
+   "Ваш работодатель не гарантирует возвращение домой.",
+   [
+    ["🤡 Войти в комнату",joinGame]
+   ]
+  );
+
+  requestAnimationFrame(render);
+ }catch(e){
+  menu(
+   "ОШИБКА ГРАФИКИ",
+   "WEBGL НЕДОСТУПЕН",
+   e.message+"\nПопробуйте Chrome или Edge.",
+   [["Повторить",()=>location.reload()]]
+  );
+ }
+}
+
+boot();
+</script>
+</body>
+</html>
