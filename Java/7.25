@@ -1,0 +1,93 @@
+#include <iostream>
+#include <iomanip>
+#include <cstdlib>
+#include <ctime>
+
+using namespace std;
+
+int main() {
+    setlocale(LC_ALL, "Russian");
+    srand(static_cast<unsigned int>(time(0)));
+
+    int m, n;
+    cout << "Введите количество строк (m): ";
+    cin >> m;
+    cout << "Введите количество столбцов (n): ";
+    cin >> n;
+
+    if (m <= 0 || n <= 0) {
+        cout << "Размеры матрицы должны быть положительными числами." << endl;
+        return 1;
+    }
+
+    // Выделение памяти под динамическую матрицу m x n
+    int** A = new int*[m];
+    for (int i = 0; i < m; i++) {
+        A[i] = new int[n];
+    }
+
+    // Выбор способа заполнения
+    int choice;
+    cout << "Выберите способ заполнения матрицы:\n";
+    cout << "1 - случайными числами (от 0 до 9)\n";
+    cout << "2 - вручную\n";
+    cout << "Ваш выбор: ";
+    cin >> choice;
+
+    if (choice == 2) {
+        cout << "Введите элементы матрицы (" << m << "x" << n << "):\n";
+        for (int i = 0; i < m; i++) {
+            for (int j = 0; j < n; j++) {
+                cin >> A[i][j];
+            }
+        }
+    } else {
+        for (int i = 0; i < m; i++) {
+            for (int j = 0; j < n; j++) {
+                A[i][j] = rand() % 10;
+            }
+        }
+    }
+
+    // Вывод исходной матрицы
+    cout << "\nИсходная матрица:\n";
+    for (int i = 0; i < m; i++) {
+        for (int j = 0; j < n; j++) {
+            cout << setw(4) << A[i][j];
+        }
+        cout << endl;
+    }
+
+    // Замена элементов на сумму элементов подматрицы A(i, j)
+    // Используем формулу двумерных префиксных сумм прямо в исходной матрице
+    for (int i = 0; i < m; i++) {
+        for (int j = 0; j < n; j++) {
+            if (i > 0) {
+                A[i][j] += A[i - 1][j];
+            }
+            if (j > 0) {
+                A[i][j] += A[i][j - 1];
+            }
+            if (i > 0 && j > 0) {
+                A[i][j] -= A[i - 1][j - 1];
+            }
+        }
+    }
+
+    // Вывод результата
+    cout << "\nПреобразованная матрица (суммы подматриц A(i, j)):\n";
+    for (int i = 0; i < m; i++) {
+        for (int j = 0; j < n; j++) {
+            cout << setw(5) << A[i][j];
+        }
+        cout << endl;
+    }
+
+    // Освобождение динамической памяти
+    for (int i = 0; i < m; i++) {
+        delete[] A[i];
+    }
+    delete[] A;
+
+    return 0;
+}
