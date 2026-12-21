@@ -1,0 +1,67 @@
+#include <iostream>
+#include <iomanip>
+
+using namespace std;
+
+int main() {
+    setlocale(LC_ALL, "Russian");
+
+    int m, n;
+    cout << "Введите количество строк (m): ";
+    cin >> m;
+    cout << "Введите количество столбцов (n): ";
+    cin >> n;
+
+    // Выделение памяти под исходную матрицу A и результирующую B
+    int** A = new int*[m];
+    int** B = new int*[m];
+    for (int i = 0; i < m; ++i) {
+        A[i] = new int[n];
+        B[i] = new int[n];
+    }
+
+    // Ввод элементов матрицы A
+    cout << "Введите элементы матрицы A (" << m << "x" << n << "):" << endl;
+    for (int i = 0; i < m; ++i) {
+        for (int j = 0; j < n; ++j) {
+            cin >> A[i][j];
+        }
+    }
+
+    // Построение матрицы префиксных сумм B
+    for (int i = 0; i < m; ++i) {
+        for (int j = 0; j < n; ++j) {
+            int sum = A[i][j];
+            if (i > 0) sum += B[i - 1][j];
+            if (j > 0) sum += B[i][j - 1];
+            if (i > 0 && j > 0) sum -= B[i - 1][j - 1];
+            B[i][j] = sum;
+        }
+    }
+
+    // Перезапись исходной матрицы A (по условию задачи)
+    for (int i = 0; i < m; ++i) {
+        for (int j = 0; j < n; ++j) {
+            A[i][j] = B[i][j];
+        }
+    }
+
+    // Вывод результата
+    cout << "\nРезультирующая матрица A:" << endl;
+    for (int i = 0; i < m; ++i) {
+        for (int j = 0; j < n; ++j) {
+            cout << setw(5) << A[i][j] << " ";
+        }
+        cout << endl;
+    }
+
+    // Освобождение памяти
+    for (int i = 0; i < m; ++i) {
+        delete[] A[i];
+        delete[] B[i];
+    }
+    delete[] A;
+    delete[] B;
+
+    return 0;
+}
