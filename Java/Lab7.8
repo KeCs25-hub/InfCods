@@ -1,0 +1,93 @@
+#include <iostream>
+#include <iomanip>
+#include <cstdlib>
+#include <ctime>
+
+using namespace std;
+
+int main() {
+    setlocale(LC_ALL, "Russian");
+    srand(static_cast<unsigned int>(time(0)));
+
+    int m, n;
+    cout << "Введите количество строк (m): ";
+    cin >> m;
+    cout << "Введите количество столбцов (n): ";
+    cin >> n;
+
+    if (m <= 0 || n <= 0) {
+        cout << "Размеры матрицы должны быть положительными числами." << endl;
+        return 1;
+    }
+
+    // Выделение памяти под динамическую матрицу m x n
+    int** matrix = new int*[m];
+    for (int i = 0; i < m; i++) {
+        matrix[i] = new int[n];
+    }
+
+    // Выбор способа заполнения (для проверки палиндромов удобен ручной ввод)
+    int choice;
+    cout << "Выберите способ заполнения матрицы:\n";
+    cout << "1 - случайными числами (от 0 до 2 для большей вероятности палиндромов)\n";
+    cout << "2 - вручную\n";
+    cout << "Ваш выбор: ";
+    cin >> choice;
+
+    if (choice == 2) {
+        cout << "Введите элементы матрицы (" << m << "x" << n << "):\n";
+        for (int i = 0; i < m; i++) {
+            for (int j = 0; j < n; j++) {
+                cin >> matrix[i][j];
+            }
+        }
+    } else {
+        for (int i = 0; i < m; i++) {
+            for (int j = 0; j < n; j++) {
+                matrix[i][j] = rand() % 3;
+            }
+        }
+    }
+
+    // Вывод матрицы на экран
+    cout << "\nИсходная матрица:\n";
+    for (int i = 0; i < m; i++) {
+        for (int j = 0; j < n; j++) {
+            cout << setw(4) << matrix[i][j];
+        }
+        cout << endl;
+    }
+
+    // Поиск столбцов-палиндромов
+    cout << "\nСтолбцы-палиндромы (нумерация с 1): ";
+    bool found = false;
+
+    for (int j = 0; j < n; j++) {
+        bool isPalindrome = true;
+        // Сравниваем элементы сверху и снизу до середины столбца
+        for (int i = 0; i < m / 2; i++) {
+            if (matrix[i][j] != matrix[m - 1 - i][j]) {
+                isPalindrome = false;
+                break;
+            }
+        }
+
+        if (isPalindrome) {
+            cout << (j + 1) << " ";
+            found = true;
+        }
+    }
+
+    if (!found) {
+        cout << "отсутствуют";
+    }
+    cout << endl;
+
+    // Освобождение динамической памяти
+    for (int i = 0; i < m; i++) {
+        delete[] matrix[i];
+    }
+    delete[] matrix;
+
+    return 0;
+}
