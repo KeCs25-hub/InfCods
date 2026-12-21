@@ -1,0 +1,729 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>КОТО-БАТТЛ 🍉</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;
+ min-height:100vh;
+ display:flex;
+ flex-direction:column;
+ align-items:center;
+ justify-content:center;
+ background:linear-gradient(145deg,#201342,#40206b,#17244b);
+ font-family:Arial,sans-serif;
+ color:white;
+ user-select:none;
+}
+h1{
+ font-size:clamp(23px,5vw,48px);
+ margin:12px 0 4px;
+ text-shadow:0 5px #8c327f;
+ letter-spacing:2px;
+}
+.subtitle{
+ color:#ffdf78;
+ font-weight:bold;
+ margin-bottom:15px;
+}
+.game{
+ width:min(96vw,1000px);
+ position:relative;
+}
+canvas{
+ display:block;
+ width:100%;
+ border:4px solid #ffffff55;
+ border-radius:22px;
+ box-shadow:0 16px 55px #0006;
+}
+.controls{
+ display:flex;
+ justify-content:space-between;
+ align-items:center;
+ flex-wrap:wrap;
+ gap:8px;
+ margin:14px 0;
+ font-weight:bold;
+ font-size:clamp(11px,2vw,17px);
+}
+.orange{color:#ffbb60}
+.blue{color:#75dcff}
+button{
+ border:none;
+ color:white;
+ background:#7951ce;
+ border-radius:14px;
+ padding:12px 18px;
+ cursor:pointer;
+ font-size:16px;
+ font-weight:bold;
+ box-shadow:0 5px #4a2d8c;
+ touch-action:none;
+}
+button:active{
+ transform:translateY(4px);
+ box-shadow:none;
+}
+.touch{
+ display:none;
+ justify-content:space-between;
+ margin:14px 0;
+}
+.touch div{display:flex;gap:5px}
+.touch button{
+ width:clamp(40px,12vw,75px);
+ padding:16px 0;
+ font-size:24px;
+}
+.left button{background:#ef8530;box-shadow:0 5px #a54b12}
+.right button{background:#289ad9;box-shadow:0 5px #12639b}
+.bottom{
+ display:flex;
+ justify-content:center;
+ gap:12px;
+ margin:12px 0 20px;
+}
+@media(pointer:coarse),(max-width:750px){
+ .touch{display:flex}
+ .controls{justify-content:center}
+}
+</style>
+</head>
+<body>
+
+<h1>🐱 КОТО-БАТТЛ 🍉</h1>
+<div class="subtitle">АРБУЗНЫЙ ВОЛЕЙБОЛ</div>
+
+<div class="game">
+<canvas id="game" width="1000" height="550"></canvas>
+
+<div class="touch">
+ <div class="left">
+  <button data-key="KeyA">◀</button>
+  <button data-key="KeyD">▶</button>
+  <button data-key="KeyW">⬆</button>
+ </div>
+ <div class="right">
+  <button data-key="ArrowUp">⬆</button>
+  <button data-key="ArrowLeft">◀</button>
+  <button data-key="ArrowRight">▶</button>
+ </div>
+</div>
+
+<div class="controls">
+ <span class="orange">🐱 Рыжик: A D — ходить, W — прыгать</span>
+ <span>🏆 До 7 очков</span>
+ <span class="blue">Снежок: ← → — ходить, ↑ — прыгать</span>
+</div>
+
+<div class="bottom">
+ <button onclick="restart()">🔄 Заново</button>
+ <button id="sound" onclick="toggleSound()">🔊 Звук</button>
+ <button id="pause" onclick="togglePause()">⏸ Пауза</button>
+</div>
+</div>
+
+<script>
+const canvas=document.getElementById("game");
+const c=canvas.getContext("2d");
+
+const W=1000,H=550,G=480;
+const keys={};
+const particles=[];
+const clouds=[
+ {x:80,y:130,s:1},
+ {x:460,y:65,s:.75},
+ {x:810,y:155,s:1.1}
+];
+
+let scores=[0,0];
+let frozen=0;
+let winner=-1;
+let paused=false;
+let sound=true;
+let audio;
+let message="";
+let time=0;
+let shake=0;
+
+function cat(x,color,light,side){
+ return {
+  x,y:G-40,vx:0,vy:0,
+  r:40,color,light,side,
+  jumps:2,squash:0,hit:0
+ };
+}
+
+const a=cat(230,"#ff943e","#ffdb94",0);
+const b=cat(770,"#429fff","#bfe8ff",1);
+const ball={x:250,y:150,vx:0,vy:0,r:31,angle:0};
+
+function unlock(){
+ if(!sound)return;
+ try{
+  if(!audio)audio=new (window.AudioContext||window.webkitAudioContext)();
+  if(audio.state==="suspended")audio.resume();
+ }catch(e){}
+}
+
+function beep(freq,duration=.12,type="sine",end=freq){
+ if(!sound||!audio)return;
+ const o=audio.createOscillator();
+ const g=audio.createGain();
+ o.type=type;
+ o.frequency.setValueAtTime(freq,audio.currentTime);
+ o.frequency.exponentialRampToValueAtTime(
+  Math.max(1,end),audio.currentTime+duration
+ );
+ g.gain.setValueAtTime(.09,audio.currentTime);
+ g.gain.exponentialRampToValueAtTime(.001,audio.currentTime+duration);
+ o.connect(g);
+ g.connect(audio.destination);
+ o.start();
+ o.stop(audio.currentTime+duration);
+}
+
+function toggleSound(){
+ sound=!sound;
+ document.getElementById("sound").textContent=
+ sound?"🔊 Звук":"🔇 Звук";
+ unlock();
+ beep(500);
+}
+
+function togglePause(){
+ if(winner!==-1)return;
+ paused=!paused;
+ document.getElementById("pause").textContent=
+ paused?"▶ Играть":"⏸ Пауза";
+}
+
+function serve(side){
+ a.x=230;
+ b.x=770;
+ for(const p of [a,b]){
+  p.y=G-p.r;
+  p.vx=p.vy=0;
+  p.jumps=2;
+  p.hit=0;
+ }
+ ball.x=side===0?230:770;
+ ball.y=140;
+ ball.vx=side===0?1:-1;
+ ball.vy=-2;
+ frozen=90;
+}
+
+function restart(){
+ unlock();
+ scores=[0,0];
+ winner=-1;
+ paused=false;
+ particles.length=0;
+ message="ПОГНАЛИ!";
+ document.getElementById("pause").textContent="⏸ Пауза";
+ serve(Math.random()<.5?0:1);
+}
+
+function jump(p){
+ if(paused||winner!==-1||frozen>0)return;
+ if(p.jumps>0){
+  p.vy=p.jumps===2?-13:-10.8;
+  p.jumps--;
+  p.squash=8;
+  burst(p.x,p.y+35,p.light,8);
+  beep(p.jumps===1?260:420,.16,"sine",750);
+ }
+}
+
+function press(k){
+ if(keys[k])return;
+ keys[k]=true;
+ unlock();
+ if(k==="KeyW")jump(a);
+ if(k==="ArrowUp")jump(b);
+ if(k==="KeyP")togglePause();
+ if(k==="Space"&&winner!==-1)restart();
+}
+
+window.addEventListener("keydown",e=>{
+ if(["ArrowLeft","ArrowRight","ArrowUp","Space"].includes(e.code))
+  e.preventDefault();
+ press(e.code);
+});
+
+window.addEventListener("keyup",e=>keys[e.code]=false);
+
+window.addEventListener("blur",()=>{
+ for(const k in keys)keys[k]=false;
+ if(winner===-1&&!paused)togglePause();
+});
+
+document.querySelectorAll("[data-key]").forEach(btn=>{
+ const k=btn.dataset.key;
+ btn.onpointerdown=e=>{
+  e.preventDefault();
+  btn.setPointerCapture(e.pointerId);
+  press(k);
+ };
+ btn.onpointerup=btn.onpointercancel=
+ btn.onlostpointercapture=()=>keys[k]=false;
+});
+
+canvas.addEventListener("pointerdown",()=>{
+ unlock();
+ if(winner!==-1)restart();
+ else if(paused)togglePause();
+});
+
+function burst(x,y,color,n=15){
+ for(let i=0;i<n;i++){
+  particles.push({
+   x,y,
+   vx:(Math.random()-.5)*10,
+   vy:-Math.random()*7,
+   life:25+Math.random()*20,
+   color,size:3+Math.random()*6
+  });
+ }
+}
+
+function confetti(){
+ for(let i=0;i<150;i++){
+  particles.push({
+   x:Math.random()*W,
+   y:-Math.random()*H,
+   vx:(Math.random()-.5)*4,
+   vy:Math.random()*4,
+   life:170,
+   color:`hsl(${Math.random()*360},95%,65%)`,
+   size:5+Math.random()*9,
+   party:true
+  });
+ }
+}
+
+function move(p,left,right){
+ const dir=(keys[right]?1:0)-(keys[left]?1:0);
+ p.vx+=(dir*7-p.vx)*.28;
+ p.x+=p.vx;
+ p.vy+=.5;
+ p.y+=p.vy;
+
+ if(p.y>=G-p.r){
+  if(p.vy>8)p.squash=7;
+  p.y=G-p.r;
+  p.vy=0;
+  p.jumps=2;
+ }
+
+ p.x=Math.max(p.side?550:42,
+ Math.min(p.side?958:450,p.x));
+ p.squash=Math.max(0,p.squash-1);
+ p.hit=Math.max(0,p.hit-1);
+}
+
+function hitCat(p){
+ let dx=ball.x-p.x;
+ let dy=ball.y-p.y;
+ let d=Math.hypot(dx,dy);
+ let total=ball.r+p.r;
+
+ if(d<total){
+  let nx=d?dx/d:0;
+  let ny=d?dy/d:-1;
+
+  ball.x=p.x+nx*total;
+  ball.y=p.y+ny*total;
+
+  let dot=(ball.vx-p.vx)*nx+(ball.vy-p.vy)*ny;
+
+  if(dot<0&&p.hit===0){
+   ball.vx=nx*8+p.vx*.65+(p.side?-3.4:3.4);
+   ball.vy=-10.8-Math.max(0,-p.vy)*.28;
+   ball.vx=Math.max(-12,Math.min(12,ball.vx));
+   p.hit=7;
+   p.squash=8;
+   shake=4;
+   burst(ball.x,ball.y,"#fff8a8",13);
+   beep(180,.12,"triangle",670);
+  }
+ }
+}
+
+function netCollision(){
+ const nx=Math.max(492,Math.min(ball.x,508));
+ const ny=Math.max(300,Math.min(ball.y,G));
+ const dx=ball.x-nx,dy=ball.y-ny;
+ const d=Math.hypot(dx,dy);
+ if(d<ball.r){
+  const ux=d?dx/d:(ball.x<500?-1:1);
+  const uy=d?dy/d:0;
+  ball.x=nx+ux*ball.r;
+  ball.y=ny+uy*ball.r;
+  const dot=ball.vx*ux+ball.vy*uy;
+  if(dot<0){
+   ball.vx-=1.85*dot*ux;
+   ball.vy-=1.85*dot*uy;
+   beep(110,.1,"square",65);
+  }
+ }
+}
+
+function point(side){
+ scores[side]++;
+ shake=10;
+ burst(ball.x,G-10,"#ff5268",30);
+ burst(ball.x,G-10,"#95ef52",25);
+
+ if(scores[side]>=7){
+  winner=side;
+  confetti();
+  [523,659,784,1047].forEach((n,i)=>
+   setTimeout(()=>beep(n,.28),i*140));
+  return;
+ }
+
+ const phrases=[
+  "МЯУ-ГОЛ!",
+  "ВОТ ЭТО УДАР!",
+  "АРБУЗНЫЙ БУМ!",
+  "КОТО-МАГИЯ!",
+  "МЯУ-ЧЕМПИОН!"
+ ];
+ message=phrases[Math.floor(Math.random()*phrases.length)];
+ beep(480,.2,"sine",900);
+ serve(side);
+}
+
+function update(){
+ if(paused)return;
+ time++;
+ shake*=.84;
+
+ for(let i=particles.length-1;i>=0;i--){
+  const p=particles[i];
+  p.x+=p.vx;
+  p.y+=p.vy;
+  p.vy+=p.party?.035:.22;
+  p.life--;
+  if(p.life<=0)particles.splice(i,1);
+ }
+
+ if(winner!==-1){
+  if(time%130===0)confetti();
+  return;
+ }
+
+ if(frozen>0){
+  frozen--;
+  if(frozen===0)beep(620,.15,"sine",900);
+  return;
+ }
+
+ move(a,"KeyA","KeyD");
+ move(b,"ArrowLeft","ArrowRight");
+
+ ball.vy+=.31;
+ ball.x+=ball.vx;
+ ball.y+=ball.vy;
+ ball.angle+=ball.vx*.025;
+
+ if(ball.x<ball.r){
+  ball.x=ball.r;
+  ball.vx=Math.abs(ball.vx);
+  beep(230,.08);
+ }
+ if(ball.x>W-ball.r){
+  ball.x=W-ball.r;
+  ball.vx=-Math.abs(ball.vx);
+  beep(230,.08);
+ }
+ if(ball.y<ball.r){
+  ball.y=ball.r;
+  ball.vy=Math.abs(ball.vy)*.9;
+ }
+
+ hitCat(a);
+ hitCat(b);
+ netCollision();
+
+ if(ball.y+ball.r>=G){
+  point(ball.x<500?1:0);
+ }
+}
+
+function circle(x,y,r,color){
+ c.fillStyle=color;
+ c.beginPath();
+ c.arc(x,y,r,0,Math.PI*2);
+ c.fill();
+}
+
+function ellipse(x,y,rx,ry,color){
+ c.fillStyle=color;
+ c.beginPath();
+ c.ellipse(x,y,rx,ry,0,0,Math.PI*2);
+ c.fill();
+}
+
+function rect(x,y,w,h,r,color){
+ c.fillStyle=color;
+ c.beginPath();
+ c.roundRect(x,y,w,h,r);
+ c.fill();
+}
+
+function text(str,x,y,size,color="#fff"){
+ c.textAlign="center";
+ c.textBaseline="middle";
+ c.font=`900 ${size}px Arial`;
+ c.lineJoin="round";
+ c.lineWidth=6;
+ c.strokeStyle="#34224c";
+ c.strokeText(str,x,y);
+ c.fillStyle=color;
+ c.fillText(str,x,y);
+}
+
+function drawCloud(x,y,s){
+ c.save();
+ c.translate(x,y);
+ c.scale(s,s);
+ circle(-40,0,29,"#ffffffba");
+ circle(0,-15,40,"#ffffffba");
+ circle(42,0,27,"#ffffffba");
+ rect(-65,0,130,25,12,"#ffffffba");
+ c.restore();
+}
+
+function background(){
+ const sky=c.createLinearGradient(0,0,0,G);
+ sky.addColorStop(0,"#50c9ff");
+ sky.addColorStop(.68,"#a6edff");
+ sky.addColorStop(1,"#ffedb1");
+ c.fillStyle=sky;
+ c.fillRect(0,0,W,H);
+
+ circle(875,95,67,"#fff5a066");
+ circle(875,95,49,"#ffdf65");
+ circle(859,85,5,"#8c5f32");
+ circle(891,85,5,"#8c5f32");
+ c.strokeStyle="#8c5f32";
+ c.lineWidth=4;
+ c.beginPath();
+ c.arc(875,95,15,.2,Math.PI-.2);
+ c.stroke();
+
+ for(const cloud of clouds){
+  drawCloud((cloud.x+time*.18+100)%1200-100,
+   cloud.y,cloud.s);
+ }
+
+ c.fillStyle="#45cadb";
+ c.fillRect(0,375,W,105);
+
+ for(let i=0;i<22;i++){
+  const x=(i*93+time*.4)%1060-30;
+  rect(x,390+(i*17)%70,35,4,2,"#ffffff70");
+ }
+
+ c.fillStyle="#f5c56f";
+ c.fillRect(0,G,W,H-G);
+ c.fillStyle="#ffe49d";
+ c.fillRect(0,G,W,12);
+
+ for(let i=0;i<55;i++){
+  ellipse((i*137)%1000,500+(i*31)%46,
+    2+i%5,2,"#dfaa56");
+ }
+
+ rect(491,295,18,185,8,"#654578");
+ rect(489,295,22,14,6,"#fff");
+ for(let y=320;y<G;y+=20)
+  rect(492,y,16,7,2,"#f6ddff");
+
+ ellipse(a.x,G,46,8,"#77482f37");
+ ellipse(b.x,G,46,8,"#77482f37");
+ ellipse(ball.x,G,27,5,"#77482f30");
+}
+
+function drawCat(p){
+ c.save();
+ c.translate(p.x,p.y);
+ const f=p.side?-1:1;
+ c.scale(f*(1+p.squash*.012),1-p.squash*.012);
+
+ // Хвост
+ c.strokeStyle=p.color;
+ c.lineWidth=14;
+ c.lineCap="round";
+ c.beginPath();
+ c.moveTo(-25,20);
+ c.quadraticCurveTo(-65,35,-54,-5+Math.sin(time*.09)*9);
+ c.stroke();
+
+ // Уши
+ for(const s of [-1,1]){
+  c.fillStyle=p.color;
+  c.beginPath();
+  c.moveTo(s*36,-12);
+  c.lineTo(s*31,-52);
+  c.lineTo(s*6,-28);
+  c.fill();
+
+  c.fillStyle="#ff9ea8";
+  c.beginPath();
+  c.moveTo(s*29,-24);
+  c.lineTo(s*29,-42);
+  c.lineTo(s*16,-28);
+  c.fill();
+ }
+
+ circle(0,0,40,p.color);
+ ellipse(0,14,29,23,p.light);
+
+ for(const s of [-1,1]){
+  ellipse(s*20,32,17,10,p.light);
+  ellipse(s*15,-5,9,12,"white");
+  circle(s*15+3,-4,5,"#322541");
+  circle(s*15+5,-7,2,"white");
+  ellipse(s*28,8,7,4,"#ff96a0");
+
+  c.strokeStyle="#51354c";
+  c.lineWidth=2;
+  for(let j=0;j<2;j++){
+   c.beginPath();
+   c.moveTo(s*19,10+j*5);
+   c.lineTo(s*42,6+j*12);
+   c.stroke();
+  }
+ }
+
+ ellipse(0,6,5,4,"#e85d79");
+ c.strokeStyle="#51354c";
+ c.lineWidth=2.8;
+ for(const s of [-1,1]){
+  c.beginPath();
+  c.arc(s*5,10,5,0,Math.PI);
+  c.stroke();
+ }
+
+ // Повязка
+ rect(-36,-28,72,9,4,p.side?"#174eb6":"#e94536");
+ circle(0,-24,6,"#fff");
+ c.restore();
+}
+
+function drawBall(){
+ c.save();
+ c.translate(ball.x,ball.y);
+ c.rotate(ball.angle);
+
+ circle(0,0,32,"#216936");
+ circle(0,0,29,"#78db4c");
+
+ c.save();
+ c.beginPath();
+ c.arc(0,0,29,0,Math.PI*2);
+ c.clip();
+ c.strokeStyle="#238a3d";
+ c.lineWidth=6;
+
+ for(let i=-2;i<=2;i++){
+  c.beginPath();
+  c.moveTo(i*9,-33);
+  c.quadraticCurveTo(i*21,0,i*9,33);
+  c.stroke();
+ }
+ c.restore();
+
+ ellipse(-11,-13,7,10,"#ffffff70");
+ c.restore();
+}
+
+function draw(){
+ c.clearRect(0,0,W,H);
+ c.save();
+ c.translate((Math.random()-.5)*shake,
+             (Math.random()-.5)*shake);
+
+ background();
+ drawCat(a);
+ drawCat(b);
+ drawBall();
+
+ for(const p of particles){
+  c.globalAlpha=Math.min(1,p.life/12);
+  if(p.party){
+   c.save();
+   c.translate(p.x,p.y);
+   c.rotate(p.life*.15);
+   c.fillStyle=p.color;
+   c.fillRect(-p.size/2,-3,p.size,6);
+   c.restore();
+  }else{
+   circle(p.x,p.y,p.size,p.color);
+  }
+ }
+ c.globalAlpha=1;
+ c.restore();
+
+ // Табло
+ rect(320,15,360,83,25,"#352259d9");
+ text("РЫЖИК",385,39,18,"#ffbd68");
+ text("СНЕЖОК",610,39,18,"#83dfff");
+ text(scores[0],390,72,38,"#ffb24a");
+ text(scores[1],610,72,38,"#81dbff");
+ text("VS",500,57,27,"#ffe271");
+
+ if(frozen>0&&winner===-1){
+  text(message,500,185,43,"#fff283");
+  text(frozen>55?"3":frozen>25?"2":"1",
+       500,245,50,"white");
+ }
+
+ if(paused){
+  c.fillStyle="#20163999";
+  c.fillRect(0,0,W,H);
+  text("⏸ ПАУЗА",500,240,60,"#ffe675");
+  text("Нажми P или коснись поля",500,310,26);
+ }
+
+ if(winner!==-1){
+  c.fillStyle="#24133b99";
+  c.fillRect(0,0,W,H);
+  rect(185,130,630,290,32,"#352259ed");
+  text("🏆 ПОБЕДА! 🏆",500,195,53,"#ffe265");
+  text(winner===0?"РЫЖИК":"СНЕЖОК",
+       500,265,58,winner===0?"#ffac55":"#74daff");
+  text(scores[0]+" : "+scores[1],500,330,42);
+  text("Нажми ПРОБЕЛ или коснись поля",
+       500,385,23,"#e5d6ff");
+ }
+}
+
+let last=performance.now();
+let accumulator=0;
+
+function loop(now){
+ accumulator+=Math.min(100,now-last);
+ last=now;
+ while(accumulator>=1000/60){
+  update();
+  accumulator-=1000/60;
+ }
+ draw();
+ requestAnimationFrame(loop);
+}
+
+message="ПОГНАЛИ!";
+serve(0);
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
