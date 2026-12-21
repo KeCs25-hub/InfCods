@@ -1,0 +1,1025 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport"
+ content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Максим IT — Turbo Racing</title>
+
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;overflow:hidden;background:#101728;color:white;
+ font-family:Arial,sans-serif;user-select:none;
+ touch-action:none;
+}
+canvas{display:block}
+#hud{
+ position:fixed;top:15px;left:15px;
+ background:#071322dc;padding:16px;
+ border-left:4px solid #00edff;border-radius:12px;
+ min-width:185px;pointer-events:none;
+ box-shadow:0 5px 25px #0004;
+}
+.brand{color:#00edff;font-weight:900;font-style:italic}
+#speed{font-size:42px;font-weight:900}
+.small{font-size:13px;color:#a6c9df}
+.line{margin-top:9px;font-weight:bold}
+.bar{
+ height:10px;background:#34445a;
+ margin-top:6px;border-radius:10px;overflow:hidden
+}
+#nitro{
+ height:100%;background:linear-gradient(90deg,#008cff,#00ffff);
+ width:100%;box-shadow:0 0 12px cyan;
+}
+#progress{
+ position:fixed;right:15px;top:15px;
+ background:#071322dc;padding:15px;
+ border-radius:12px;text-align:right;
+ pointer-events:none;
+}
+#place{font-size:30px;color:#ffd447;font-weight:900}
+#message{
+ position:fixed;top:25%;left:50%;
+ transform:translateX(-50%);font-size:23px;
+ font-weight:900;text-align:center;
+ text-shadow:0 2px 8px #000;
+ width:95%;pointer-events:none;
+}
+#serviceHint{
+ position:fixed;top:15px;left:50%;
+ transform:translateX(-50%);
+ background:#10223aec;border:2px solid cyan;
+ border-radius:12px;padding:12px;
+ text-align:center;display:none;
+}
+.overlay{
+ position:fixed;inset:0;background:#030918a8;
+ display:flex;align-items:center;justify-content:center;
+ backdrop-filter:blur(5px);z-index:10;
+}
+.panel{
+ width:min(460px,94vw);max-height:95vh;
+ overflow:auto;touch-action:pan-y;
+ background:linear-gradient(145deg,#172a46,#070f20);
+ border:2px solid #00ddec;border-radius:24px;
+ padding:25px;text-align:center;
+ box-shadow:0 0 40px #00ddff44;
+}
+h1{font-size:36px;font-style:italic;margin:10px 0}
+h2{color:#00efff;margin:10px 0}
+p{line-height:1.5;color:#c1d6ea}
+button{
+ border:0;border-radius:12px;padding:15px;
+ background:linear-gradient(120deg,#00c5ec,#007aea);
+ color:white;font-size:17px;font-weight:bold;
+ cursor:pointer;touch-action:manipulation;
+}
+button:active{transform:scale(.95)}
+button:hover{filter:brightness(1.2)}
+.wide{width:100%;margin-top:10px}
+.shopitem{
+ display:flex;align-items:center;
+ justify-content:space-between;text-align:left;
+ background:#1d3250;padding:10px;
+ border-radius:12px;margin:9px 0;gap:8px;
+}
+.shopitem button{font-size:14px;white-space:nowrap}
+.shopitem small{display:block;color:#9ec8e6;margin-top:4px}
+#shop,#finish{display:none}
+#shopStatus{color:#ffdf5a;min-height:20px}
+#mobile{
+ position:fixed;bottom:20px;left:0;right:0;
+ display:flex;justify-content:space-between;
+ padding:0 18px;pointer-events:none;
+}
+.group{display:flex;gap:10px;align-items:end}
+.control{
+ pointer-events:auto;width:67px;height:67px;
+ border:2px solid #ffffff66;background:#0b1b33b5;
+ font-size:26px;border-radius:20px;touch-action:none;
+}
+.gas{background:#00a760bb;height:90px}
+.brake{background:#db304abb}
+.boost{background:#126dffcc;font-size:17px}
+#help{
+ position:fixed;bottom:15px;left:50%;
+ transform:translateX(-50%);background:#071322c9;
+ padding:12px 20px;border-radius:10px;
+ font-size:14px;white-space:nowrap;
+}
+@media(pointer:fine){
+ #mobile{display:none}
+}
+@media(pointer:coarse){
+ #help{display:none}
+}
+@media(max-width:650px){
+ #hud{transform:scale(.77);transform-origin:top left}
+ #progress{transform:scale(.8);transform-origin:top right}
+ #serviceHint{top:185px;font-size:13px}
+ .control{width:55px;height:60px}
+ .gas{height:80px}
+ #mobile{padding:0 8px}
+ .group{gap:5px}
+ h1{font-size:29px}
+ .panel{padding:16px}
+}
+</style>
+</head>
+
+<body>
+
+<div id="hud">
+ <div class="brand">МАКСИМ IT</div>
+ <div><span id="speed">0</span> км/ч</div>
+ <div class="small">⚡ НИТРО</div>
+ <div class="bar"><div id="nitro"></div></div>
+ <div class="line">🪙 <span id="coins">20</span></div>
+ <div class="line" id="shield"></div>
+</div>
+
+<div id="progress">
+ <div id="place">5 / 5</div>
+ <div class="line" id="lap">Круг 1 / 3</div>
+ <div class="line" id="timer">0:00</div>
+</div>
+
+<div id="message"></div>
+<div id="serviceHint"></div>
+
+<div id="help">
+ W — газ · S — тормоз · A/D — руль · SHIFT — нитро · R — заново
+</div>
+
+<div id="mobile">
+ <div class="group">
+  <button class="control" data-key="KeyA">◀</button>
+  <button class="control" data-key="KeyD">▶</button>
+ </div>
+ <div class="group">
+  <button class="control boost" data-key="ShiftLeft">N₂O</button>
+  <button class="control brake" data-key="KeyS">▼</button>
+  <button class="control gas" data-key="KeyW">▲</button>
+ </div>
+</div>
+
+<div id="start" class="overlay">
+ <div class="panel">
+  <div style="font-size:60px">🏎️</div>
+  <h1>МАКСИМ <span style="color:#00efff">IT</span></h1>
+  <h2>TURBO RACING</h2>
+  <p>
+   Обгоняй соперников, собирай монеты,
+   улучшай машину и стань легендой трассы!
+  </p>
+  <p>🏁 3 круга · 🚗 5 гонщиков · 🔧 Автосервис</p>
+  <p style="color:#ffda52">Стартовый бонус: 20 монет!</p>
+  <button class="wide" onclick="startGame()">🚀 НАЧАТЬ ГОНКУ</button>
+ </div>
+</div>
+
+<div id="shop" class="overlay">
+ <div class="panel">
+  <h1>🔧 МАКСИМ <span style="color:cyan">IT</span></h1>
+  <h2>АВТОСЕРВИС</h2>
+  <div id="balance"></div>
+
+  <div class="shopitem">
+   <div>🚀 Турбина<small>+25 км/ч к максимальной скорости</small></div>
+   <button onclick="buy('turbo')">30 🪙</button>
+  </div>
+  <div class="shopitem">
+   <div>⚡ Супернитро<small>Полная заправка нитро</small></div>
+   <button onclick="buy('nitro')">10 🪙</button>
+  </div>
+  <div class="shopitem">
+   <div>🛡️ Энергетический щит<small>Защита на 30 секунд</small></div>
+   <button onclick="buy('shield')">15 🪙</button>
+  </div>
+  <div class="shopitem">
+   <div>🎨 Покраска<small>Новый цвет кузова</small></div>
+   <button onclick="buy('paint')">Бесплатно</button>
+  </div>
+  <div class="shopitem">
+   <div>💎 VIP-чип Максим IT<small>+40 км/ч и +50 нитро</small></div>
+   <button onclick="buy('vip')">50 🪙</button>
+  </div>
+
+  <div id="shopStatus"></div>
+  <button class="wide" onclick="leaveShop()">🏎️ НА ТРАССУ</button>
+ </div>
+</div>
+
+<div id="finish" class="overlay">
+ <div class="panel">
+  <h1 id="result">🏆 ФИНИШ!</h1>
+  <p id="summary"></p>
+  <button class="wide" onclick="restart()">ЕЩЁ ОДНА ГОНКА</button>
+ </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+
+<script>
+const $=id=>document.getElementById(id);
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x83ceff);
+scene.fog=new THREE.Fog(0xaccfee,100,470);
+
+const camera=new THREE.PerspectiveCamera(
+ 65,innerWidth/innerHeight,.1,1000
+);
+
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));
+document.body.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xffffff,0x849578,2.2));
+
+const sun=new THREE.DirectionalLight(0xfff3d6,2.4);
+sun.position.set(100,180,70);
+scene.add(sun);
+
+const materials=new Map();
+
+function material(color){
+ if(!materials.has(color)){
+  materials.set(color,new THREE.MeshStandardMaterial({
+   color,roughness:.78
+  }));
+ }
+ return materials.get(color);
+}
+
+function box(w,h,d,color,x=0,y=0,z=0,parent=scene){
+ const mesh=new THREE.Mesh(
+  new THREE.BoxGeometry(w,h,d),material(color)
+ );
+ mesh.position.set(x,y,z);
+ parent.add(mesh);
+ return mesh;
+}
+
+function cylinder(rt,rb,h,color,x,y,z,parent=scene,n=10){
+ const mesh=new THREE.Mesh(
+  new THREE.CylinderGeometry(rt,rb,h,n),
+  material(color)
+ );
+ mesh.position.set(x,y,z);
+ parent.add(mesh);
+ return mesh;
+}
+
+function sphere(r,color,x,y,z,parent=scene){
+ const mesh=new THREE.Mesh(
+  new THREE.SphereGeometry(r,12,8),material(color)
+ );
+ mesh.position.set(x,y,z);
+ parent.add(mesh);
+ return mesh;
+}
+
+// Земля и трасса
+box(1800,.4,1800,0x59aa52,0,-.25,0);
+
+const points=[];
+
+for(let i=0;i<20;i++){
+ const a=i/20*Math.PI*2;
+ const r=240+47*Math.sin(a*3)+24*Math.cos(a*5);
+ points.push(new THREE.Vector3(
+  Math.cos(a)*r,0,Math.sin(a)*r
+ ));
+}
+
+const track=new THREE.CatmullRomCurve3(points,true,'centripetal');
+track.arcLengthDivisions=2000;
+track.updateArcLengths();
+
+const LENGTH=track.getLength();
+const LAPS=3;
+const SERVICE=LENGTH*.29;
+
+function wrap(s){
+ return ((s%LENGTH)+LENGTH)%LENGTH;
+}
+
+function frame(s){
+ const u=wrap(s)/LENGTH;
+ const p=track.getPointAt(u);
+ const t=track.getTangentAt(u);
+ const right=new THREE.Vector3(-t.z,0,t.x);
+ return {p,t,right};
+}
+
+function positionAt(s,side=0,height=0){
+ const f=frame(s);
+ return f.p.addScaledVector(f.right,side)
+  .add(new THREE.Vector3(0,height,0));
+}
+
+function place(obj,s,side=0,height=0){
+ const f=frame(s);
+ obj.position.copy(f.p).addScaledVector(f.right,side);
+ obj.position.y=height;
+ obj.rotation.y=Math.atan2(f.t.x,f.t.z);
+}
+
+// Полосы дорожного покрытия
+function strip(left,right,color,height=0,start=0,end=LENGTH,steps=700){
+ const vertices=[],indices=[];
+
+ for(let i=0;i<=steps;i++){
+  const s=start+(end-start)*i/steps;
+  const a=positionAt(s,left,height);
+  const b=positionAt(s,right,height);
+  vertices.push(a.x,a.y,a.z,b.x,b.y,b.z);
+
+  if(i<steps){
+   let j=i*2;
+   indices.push(j,j+1,j+2,j+1,j+3,j+2);
+  }
+ }
+
+ const geo=new THREE.BufferGeometry();
+ geo.setAttribute('position',
+  new THREE.Float32BufferAttribute(vertices,3)
+ );
+ geo.setIndex(indices);
+ geo.computeVertexNormals();
+
+ const mesh=new THREE.Mesh(geo,
+  new THREE.MeshStandardMaterial({
+   color,side:THREE.DoubleSide
+  })
+ );
+ scene.add(mesh);
+}
+
+strip(-8,8,0x343c48,.03);
+strip(-8,-7.7,0xffffff,.055);
+strip(7.7,8,0xffffff,.055);
+
+// Дополнительная полоса автосервиса
+strip(7.5,18,0x52616e,.07,SERVICE-65,SERVICE+65,70);
+
+for(let s=0;s<LENGTH;s+=12){
+ strip(-.09,.09,0xf8f6cd,.07,s,s+5,2);
+}
+
+for(let s=0;s<LENGTH;s+=7){
+ const col=Math.floor(s/7)%2?0xffffff:0xe83238;
+ strip(-8.7,-8,col,.06,s,s+7,2);
+
+ if(Math.abs(s-SERVICE)>65){
+  strip(8,8.7,col,.06,s,s+7,2);
+ }
+}
+
+// Стартовая линия
+for(let i=0;i<16;i++){
+ for(let j=0;j<3;j++){
+  strip(-8+i,-7+i,(i+j)%2?0xffffff:0x111111,
+   .09,j*.8,j*.8+.8,2);
+ }
+}
+
+// Деревья
+function tree(s,side){
+ const g=new THREE.Group();
+ scene.add(g);
+ place(g,s,side);
+
+ cylinder(.23,.38,2.8,0x754824,0,1.4,0,g,7);
+
+ const scale=.8+Math.random()*.9;
+ cylinder(0,2.1*scale,4.3*scale,
+  Math.random()>.5?0x177743:0x239b56,
+  0,3.8,0,g,8);
+ cylinder(0,1.6*scale,3.7*scale,
+  0x289f57,0,5.2,0,g,8);
+}
+
+for(let i=0;i<220;i++){
+ const s=Math.random()*LENGTH;
+ const side=(Math.random()>.5?1:-1)*(15+Math.random()*40);
+
+ if(side>0 && Math.abs(s-SERVICE)<90)continue;
+ tree(s,side);
+}
+
+// Город
+for(let i=0;i<38;i++){
+ const s=Math.random()*LENGTH;
+ const side=-(70+Math.random()*65);
+ const p=positionAt(s,side);
+ const h=10+Math.random()*42;
+
+ box(12,h,13,
+  [0x8097ac,0xc1ccda,0x74869d,0x607a94][i%4],
+  p.x,h/2,p.z
+ );
+
+ for(let j=4;j<h;j+=6){
+  box(12.15,1.5,13.15,0x9fdcff,p.x,j,p.z);
+ }
+}
+
+// Горы
+for(let i=0;i<36;i++){
+ const a=i/36*Math.PI*2;
+ const h=50+Math.random()*120;
+ const x=Math.cos(a)*470,z=Math.sin(a)*470;
+
+ cylinder(0,70,h,0x748e9e,x,h/2,z,scene,8);
+ cylinder(0,23,h*.32,0xe6efff,x,h*.84,z,scene,8);
+}
+
+// Облака
+for(let i=0;i<36;i++){
+ const x=Math.random()*900-450;
+ const z=Math.random()*900-450;
+ const y=48+Math.random()*60;
+
+ const cloud=sphere(9,0xffffff,x,y,z);
+ cloud.scale.set(2.7,.6,1.3);
+ sphere(8,0xffffff,x+8,y+3,z);
+}
+
+// Создание вывесок
+function sign(text,w,h,bg,fg){
+ const c=document.createElement('canvas');
+ c.width=1024;c.height=256;
+
+ const ctx=c.getContext('2d');
+ ctx.fillStyle=bg;
+ ctx.fillRect(0,0,c.width,c.height);
+ ctx.strokeStyle=fg;
+ ctx.lineWidth=16;
+ ctx.strokeRect(8,8,1008,240);
+
+ ctx.fillStyle=fg;
+ ctx.font='bold italic 112px Arial';
+ ctx.textAlign='center';
+ ctx.textBaseline='middle';
+ ctx.fillText(text,512,133,970);
+
+ const tex=new THREE.CanvasTexture(c);
+ tex.colorSpace=THREE.SRGBColorSpace;
+
+ return new THREE.Mesh(
+  new THREE.PlaneGeometry(w,h),
+  new THREE.MeshBasicMaterial({
+   map:tex,side:THREE.DoubleSide
+  })
+ );
+}
+
+// Стартовая арка
+const arch=new THREE.Group();
+scene.add(arch);
+place(arch,0);
+
+box(.55,8,.55,0x15243b,-8.5,4,0,arch);
+box(.55,8,.55,0x15243b,8.5,4,0,arch);
+box(18,2,.6,0x15243b,0,7.5,0,arch);
+
+const startSign=sign('START / FINISH',17,2,'#101d33','#ffffff');
+startSign.position.set(0,7.5,-.32);
+startSign.rotation.y=Math.PI;
+arch.add(startSign);
+
+// Автосервис Максим IT
+const garage=new THREE.Group();
+scene.add(garage);
+place(garage,SERVICE,22);
+
+box(14,7,20,0x172844,0,3.5,0,garage);
+box(15,.7,21,0x00d9ee,0,7,0,garage);
+box(14,.5,20.5,0xffb800,0,.4,0,garage);
+
+// Фасад со стороны трассы
+for(let z of [-5,5]){
+ box(.25,4.7,7.4,0x718598,7.05,2.5,z,garage);
+
+ for(let y=1;y<5;y+=.65){
+  box(.28,.06,7.4,0x334355,7.08,y,z,garage);
+ }
+}
+
+const garageSign=sign('МАКСИМ IT',18,3.7,'#07152b','#00f7ff');
+garageSign.position.set(7.25,7.5,0);
+garageSign.rotation.y=Math.PI/2;
+garage.add(garageSign);
+
+const garageFront=sign('МАКСИМ IT',13,3,'#07152b','#ffdd39');
+garageFront.position.set(0,5.8,-10.1);
+garageFront.rotation.y=Math.PI;
+garage.add(garageFront);
+
+// Предупреждающие вывески
+for(const dist of [125,65,25]){
+ const pole=new THREE.Group();
+ scene.add(pole);
+ place(pole,SERVICE-dist,dist===25?19:11);
+
+ box(.25,5,.25,0x263850,0,2.5,0,pole);
+
+ const board=sign(
+  dist===25?'СЕРВИС →':'МАКСИМ IT →',
+  9,2.4,'#102038','#00ffff'
+ );
+ board.position.set(0,5,0);
+ board.rotation.y=Math.PI;
+ pole.add(board);
+}
+
+// Светящаяся зона въезда
+const serviceRing=new THREE.Mesh(
+ new THREE.TorusGeometry(3.1,.15,8,36),
+ new THREE.MeshBasicMaterial({color:0x00ffff})
+);
+scene.add(serviceRing);
+place(serviceRing,SERVICE,11,1.5);
+
+// Машины
+function createCar(color){
+ const g=new THREE.Group();
+ scene.add(g);
+
+ const bodyMat=new THREE.MeshStandardMaterial({
+  color,metalness:.55,roughness:.3
+ });
+
+ const body=box(2.2,.62,4.4,color,0,.72,0,g);
+ body.material=bodyMat;
+
+ const hood=box(2.05,.25,1.45,color,0,1,1.35,g);
+ hood.material=bodyMat;
+
+ box(1.8,.75,2.05,0x142b42,0,1.25,-.15,g);
+
+ const roof=box(1.72,.12,1.8,color,0,1.65,-.2,g);
+ roof.material=bodyMat;
+
+ box(.19,.035,4.35,0xffffff,.26,1.045,0,g);
+ box(.19,.035,4.35,0xffffff,-.26,1.045,0,g);
+
+ const wheels=[];
+
+ for(let x of [-1.08,1.08]){
+  for(let z of [-1.35,1.35]){
+   const wheel=cylinder(.44,.44,.32,0x11141b,
+    x,.48,z,g,16);
+   wheel.rotation.z=Math.PI/2;
+   wheels.push(wheel);
+
+   const rim=cylinder(.23,.23,.34,0xc8d1dc,
+    x,.48,z,g,12);
+   rim.rotation.z=Math.PI/2;
+  }
+ }
+
+ // Фары
+ for(let x of [-.75,.75]){
+  box(.48,.19,.09,0xffffd9,x,.83,2.22,g);
+  box(.52,.19,.09,0xff1238,x,.81,-2.22,g);
+  box(.11,.42,.12,0x202633,x,1.2,-1.92,g);
+ }
+
+ // Спойлер
+ box(2.45,.12,.38,0x171c26,0,1.43,-1.95,g);
+
+ // Тень
+ const shadow=new THREE.Mesh(
+  new THREE.PlaneGeometry(2.65,4.9),
+  new THREE.MeshBasicMaterial({
+   color:0x000000,transparent:true,opacity:.29,
+   depthWrite:false
+  })
+ );
+ shadow.rotation.x=-Math.PI/2;
+ shadow.position.y=.12;
+ g.add(shadow);
+
+ const flames=[];
+ for(let x of [-.65,.65]){
+  const flame=sphere(.23,0x00eaff,x,.54,-2.55,g);
+  flame.material=new THREE.MeshBasicMaterial({
+   color:0x00ddff
+  });
+  flame.visible=false;
+  flames.push(flame);
+ }
+
+ return {g,bodyMat,wheels,flames};
+}
+
+const player=createCar(0xf42839);
+
+const shieldMesh=new THREE.Mesh(
+ new THREE.SphereGeometry(2.9,20,14),
+ new THREE.MeshBasicMaterial({
+  color:0x00eaff,transparent:true,opacity:.17,
+  wireframe:true
+ })
+);
+shieldMesh.position.y=1;
+shieldMesh.visible=false;
+player.g.add(shieldMesh);
+
+const opponents=[];
+const colors=[0xffb300,0x226cff,0x9c35fb,0x16c777];
+
+for(let i=0;i<4;i++){
+ opponents.push({
+  car:createCar(colors[i]),
+  s:10+i*12,
+  side:i%2?3.5:-3.5,
+  speed:35+i*2.2,
+  phase:i*1.8
+ });
+}
+
+// Монеты
+const pickups=[];
+
+for(let s=30;s<LENGTH;s+=24){
+ const side=[-4,0,4][Math.floor(Math.random()*3)];
+
+ const coin=cylinder(.67,.67,.18,0xffc400,0,0,0,scene,20);
+ coin.material=new THREE.MeshStandardMaterial({
+  color:0xffcd19,emissive:0x775000,
+  metalness:.7,roughness:.25
+ });
+
+ coin.position.copy(positionAt(s,side,1.25));
+ coin.rotation.x=Math.PI/2;
+
+ pickups.push({mesh:coin,s,side,lastLap:-1});
+}
+
+// Игровое состояние
+let state='start';
+let distance=0;
+let side=0;
+let speed=0;
+let maxSpeed=220;
+let nitro=100;
+let nitroMax=100;
+let coins=20;
+let shieldTime=0;
+let elapsed=0;
+let serviceLap=-1;
+let collisionCooldown=0;
+let vip=false;
+let noticeTime=0;
+let steer=0;
+let boost=false;
+
+const keys={};
+
+addEventListener('keydown',e=>{
+ if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',
+  'Space'].includes(e.code))e.preventDefault();
+
+ keys[e.code]=true;
+ if(e.code==='KeyR'&&!e.repeat)restart();
+ if(e.code==='Enter'&&state==='start')startGame();
+});
+
+addEventListener('keyup',e=>keys[e.code]=false);
+
+addEventListener('blur',()=>{
+ Object.keys(keys).forEach(k=>keys[k]=false);
+});
+
+document.querySelectorAll('[data-key]').forEach(button=>{
+ const key=button.dataset.key;
+
+ button.addEventListener('pointerdown',e=>{
+  e.preventDefault();
+  button.setPointerCapture(e.pointerId);
+  keys[key]=true;
+ });
+
+ for(let event of ['pointerup','pointercancel','lostpointercapture']){
+  button.addEventListener(event,()=>keys[key]=false);
+ }
+});
+
+function message(text,time=2){
+ $('message').textContent=text;
+ noticeTime=time;
+}
+
+function startGame(){
+ $('start').style.display='none';
+ state='race';
+ message('🏁 ПОЕХАЛИ!');
+}
+
+function restart(){
+ location.reload();
+}
+
+function enterShop(){
+ state='shop';
+ serviceLap=Math.floor(distance/LENGTH);
+ speed=0;
+ $('shop').style.display='flex';
+ $('serviceHint').style.display='none';
+ $('shopStatus').textContent='Добро пожаловать в Максим IT!';
+ updateBalance();
+}
+
+function updateBalance(){
+ $('balance').textContent='Ваш баланс: '+coins+' 🪙';
+ $('coins').textContent=coins;
+}
+
+function buy(type){
+ if(state!=='shop')return;
+
+ const prices={turbo:30,nitro:10,shield:15,paint:0,vip:50};
+
+ if(type==='vip'&&vip){
+  $('shopStatus').textContent='VIP-чип уже установлен!';
+  return;
+ }
+
+ if(type==='nitro'&&nitro>=nitroMax){
+  $('shopStatus').textContent='Нитро уже заполнено!';
+  return;
+ }
+
+ if(coins<prices[type]){
+  $('shopStatus').textContent='Не хватает монет!';
+  return;
+ }
+
+ coins-=prices[type];
+
+ const result={
+  turbo:'🚀 Турбина установлена!',
+  nitro:'⚡ Нитро заправлено!',
+  shield:'🛡️ Щит активирован!',
+  paint:'🎨 Новый цвет машины!',
+  vip:'💎 VIP-чип установлен!'
+ };
+
+ if(type==='turbo')maxSpeed+=25;
+ if(type==='nitro')nitro=nitroMax;
+ if(type==='shield')shieldTime+=30;
+
+ if(type==='paint'){
+  player.bodyMat.color.setHSL(Math.random(),.9,.5);
+ }
+
+ if(type==='vip'){
+  vip=true;
+  maxSpeed+=40;
+  nitroMax+=50;
+  nitro=nitroMax;
+ }
+
+ $('shopStatus').textContent=result[type];
+ updateBalance();
+}
+
+function leaveShop(){
+ $('shop').style.display='none';
+ state='race';
+ side=5;
+ speed=18;
+ message('🔧 Максим IT желает удачи!');
+}
+
+function formatTime(seconds){
+ return Math.floor(seconds/60)+':'+
+  String(Math.floor(seconds%60)).padStart(2,'0');
+}
+
+function getPlace(){
+ return 1+opponents.filter(o=>o.s>distance).length;
+}
+
+function finishRace(){
+ state='finished';
+ const rank=getPlace();
+
+ $('finish').style.display='flex';
+ $('result').textContent=rank===1?'🏆 ПОБЕДА!':'🏁 ФИНИШ!';
+
+ $('summary').innerHTML=
+  'Твоё место: <b>'+rank+' из 5</b><br>'+
+  'Время: '+formatTime(elapsed)+'<br>'+
+  'Монеты: '+coins+' 🪙<br>'+
+  'Максимальная скорость машины: '+maxSpeed+' км/ч';
+}
+
+function update(dt){
+ elapsed+=dt;
+ shieldTime=Math.max(0,shieldTime-dt);
+ collisionCooldown=Math.max(0,collisionCooldown-dt);
+
+ noticeTime-=dt;
+ if(noticeTime<=0)$('message').textContent='';
+
+ const gas=keys.KeyW||keys.ArrowUp;
+ const brake=keys.KeyS||keys.ArrowDown;
+
+ boost=!!((keys.ShiftLeft||keys.ShiftRight||keys.Space)
+  &&nitro>0&&speed>5);
+
+ const speedLimit=(maxSpeed+(boost?95:0))/3.6;
+
+ if(gas)speed+=dt*(vip?19:14);
+ else speed-=dt*5;
+
+ if(brake)speed-=dt*30;
+
+ if(boost){
+  speed+=dt*27;
+  nitro=Math.max(0,nitro-dt*19);
+ }else{
+  nitro=Math.min(nitroMax,nitro+dt*2.5);
+ }
+
+ if(speed>speedLimit){
+  speed=Math.max(speedLimit,speed-dt*22);
+ }
+
+ speed=Math.max(0,speed);
+
+ const direction=
+  (keys.KeyD||keys.ArrowRight?1:0)-
+  (keys.KeyA||keys.ArrowLeft?1:0);
+
+ steer=THREE.MathUtils.lerp(steer,direction,1-Math.exp(-10*dt));
+
+ side+=steer*dt*(4+Math.min(speed,50)*.15)*
+  Math.min(1,speed/4);
+
+ let local=wrap(distance);
+ const serviceDelta=local-SERVICE;
+
+ const inPit=Math.abs(serviceDelta)<65;
+
+ // Выезд за пределы дороги
+ const rightLimit=inPit?13:7.2;
+
+ if(side<-7.2||side>rightLimit){
+  speed=Math.max(0,speed-dt*28);
+ }
+
+ side=THREE.MathUtils.clamp(side,-9,inPit?13.5:9);
+
+ distance+=speed*dt;
+
+ const lapIndex=Math.floor(distance/LENGTH);
+ local=wrap(distance);
+
+ const remaining=SERVICE-local;
+
+ if(remaining<180&&remaining>-15&&serviceLap!==lapIndex){
+  $('serviceHint').style.display='block';
+  $('serviceHint').innerHTML=
+   '🔧 МАКСИМ IT · '+Math.max(0,Math.round(remaining))+
+   ' м<br>Держись правее →';
+ }else{
+  $('serviceHint').style.display='none';
+ }
+
+ if(Math.abs(local-SERVICE)<12&&
+    side>8.2&&serviceLap!==lapIndex){
+  enterShop();
+  return;
+ }
+
+ // Сбор монет
+ for(const item of pickups){
+  if(item.lastLap!==lapIndex&&
+     Math.abs(local-item.s)<2.3&&
+     Math.abs(side-item.side)<1.9){
+
+   item.lastLap=lapIndex;
+   item.mesh.visible=false;
+   coins+=5;
+   message('+5 🪙',.65);
+  }
+
+  if(item.lastLap!==lapIndex)item.mesh.visible=true;
+ }
+
+ // Соперники
+ for(const o of opponents){
+  o.s+=dt*(o.speed+Math.sin(elapsed*.65+o.phase)*3);
+  o.side=Math.sin(elapsed*.38+o.phase)*4.5;
+
+  if(Math.abs(o.s-distance)<4.1&&
+     Math.abs(o.side-side)<2.15&&
+     collisionCooldown<=0){
+
+   if(shieldTime>0){
+    message('🛡️ Щит спас машину!',1);
+   }else{
+    speed*=.57;
+    side+=side>=o.side?1.3:-1.3;
+    message('💥 Столкновение!',1);
+   }
+
+   collisionCooldown=1.5;
+  }
+ }
+
+ if(distance>=LENGTH*LAPS){
+  finishRace();
+ }
+}
+
+function drawGame(dt){
+ place(player.g,distance,side,.04);
+ player.g.rotation.y-=steer*.13;
+ player.g.rotation.z=steer*.045;
+
+ for(const o of opponents){
+  place(o.car.g,o.s,o.side,.04);
+ }
+
+ for(const flame of player.flames){
+  flame.visible=boost&&state==='race';
+  flame.scale.z=2+Math.random()*4;
+ }
+
+ shieldMesh.visible=shieldTime>0;
+ shieldMesh.rotation.y+=dt;
+
+ for(const item of pickups){
+  item.mesh.rotation.z+=dt*2;
+  item.mesh.rotation.y+=dt*2.6;
+  item.mesh.position.y=1.35+Math.sin(elapsed*3+item.s)*.18;
+ }
+
+ serviceRing.rotation.z+=dt*1.3;
+ serviceRing.position.y=1.6+Math.sin(elapsed*2)*.3;
+
+ // Камера следует за автомобилем
+ const f=frame(distance);
+ const target=positionAt(distance,side,0);
+ const camPos=target.clone().addScaledVector(f.t,-10.8);
+ camPos.y=5.5;
+
+ camera.position.lerp(camPos,1-Math.exp(-8*dt));
+
+ const look=positionAt(distance+12,side*.78,1.4);
+ camera.lookAt(look);
+
+ camera.fov=THREE.MathUtils.lerp(
+  camera.fov,boost&&state==='race'?82:65,1-Math.exp(-5*dt)
+ );
+ camera.updateProjectionMatrix();
+
+ $('speed').textContent=Math.round(speed*3.6);
+ $('nitro').style.width=nitro/nitroMax*100+'%';
+ $('coins').textContent=coins;
+ $('lap').textContent='Круг '+
+  Math.min(LAPS,Math.floor(distance/LENGTH)+1)+' / '+LAPS;
+ $('place').textContent=getPlace()+' / 5';
+ $('timer').textContent=formatTime(elapsed);
+
+ $('shield').textContent=
+  (shieldTime>0?'🛡️ '+Math.ceil(shieldTime)+' сек. ':'')+
+  (vip?'💎 VIP':'');
+
+ renderer.render(scene,camera);
+}
+
+camera.position.copy(positionAt(-11,0,5.5));
+
+const clock=new THREE.Clock();
+
+function animate(){
+ requestAnimationFrame(animate);
+
+ const dt=Math.min(clock.getDelta(),.05);
+
+ if(state==='race')update(dt);
+
+ drawGame(dt);
+}
+
+animate();
+
+addEventListener('resize',()=>{
+ camera.aspect=innerWidth/innerHeight;
+ camera.updateProjectionMatrix();
+ renderer.setSize(innerWidth,innerHeight);
+});
+</script>
+</body>
+</html>
