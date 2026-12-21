@@ -1,29 +1,567 @@
-🐸 ТАЩИ ЖАБУ! (GRAB & GO)
-Жанр: кооперативная физическая аркада с элементами хаоса.
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GRAB & GO — Тащи жабу!</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;background:#0b0d19;color:white;
+ font-family:Arial,sans-serif;
+ display:flex;align-items:center;justify-content:center;
+ min-height:100vh;overflow:hidden
+}
+#game{
+ position:relative;
+ width:min(1100px,98vw,154vh);
+ aspect-ratio:1100/700;
+ border:3px solid #414764;
+ border-radius:22px;
+ overflow:hidden;
+ box-shadow:0 0 80px #6547ff35
+}
+canvas{width:100%;height:100%;display:block}
+#menu{
+ position:absolute;inset:0;
+ display:flex;flex-direction:column;
+ justify-content:center;align-items:center;
+ background:linear-gradient(145deg,#141632f5,#17132df5);
+ text-align:center;
+}
+h1{
+ font-size:clamp(30px,6vw,76px);
+ margin:0;color:#baff66;
+ text-shadow:0 6px #42733a;
+ transform:rotate(-3deg);
+ letter-spacing:-2px
+}
+h2{margin:12px;color:#b9b8db}
+p{color:#d4d3eb;margin:8px}
+button{
+ background:#baff66;border:0;border-radius:14px;
+ padding:16px 24px;font-weight:900;font-size:18px;
+ margin:7px;cursor:pointer;color:#21301d;
+ box-shadow:0 6px #497b37;
+ transition:.15s
+}
+button:hover{transform:translateY(-4px);background:white}
+button:active{transform:translateY(4px)}
+#frog{font-size:clamp(42px,8vw,100px);animation:bob 2s infinite}
+@keyframes bob{50%{transform:translateY(-12px) rotate(7deg)}}
+.small{font-size:13px;color:#9697ba;margin-top:20px}
+@media(max-height:550px){
+ #frog{display:none}
+ h2,p{margin:4px}
+ button{padding:10px}
+}
+</style>
+</head>
+<body>
+<div id="game">
+<canvas id="c" width="1100" height="700"></canvas>
+<div id="menu">
+<div id="frog">🐸</div>
+<h1 id="title">ТАЩИ ЖАБУ!</h1>
+<h2 id="subtitle">GRAB & GO</h2>
+<p id="description">Доставьте жабу в портал. Желательно целой.</p>
+<div id="buttons">
+<button onclick="start(2)">2 игрока</button>
+<button onclick="start(3)">3 игрока</button>
+<button onclick="start(4)">4 игрока</button>
+</div>
+<p class="small">WASD · Стрелки · IJKL · TFGH</p>
+<p class="small">Рывки: Space · Enter · O · R</p>
+</div>
+</div>
 
-Количество игроков: 2–4 человека.
+<script>
+const canvas=document.getElementById("c");
+const g=canvas.getContext("2d");
+const menu=document.getElementById("menu");
+const W=1100,H=700;
+const keys={};
+const colors=["#55bfff","#ff626f","#6bffab","#ffda55"];
+const controls=[
+ ["KeyW","KeyS","KeyA","KeyD","Space"],
+ ["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Enter"],
+ ["KeyI","KeyK","KeyJ","KeyL","KeyO"],
+ ["KeyT","KeyG","KeyF","KeyH","KeyR"]
+];
 
-Сюжет
-Вы — команда некомпетентных сотрудников межгалактической службы доставки. Ваша задача — доставить огромную спящую космическую жабу в эвакуационный портал.
+let players=[],frog,particles=[],running=false;
+let level=0,count=2,lives=5,time=100,score=0;
+let shake=0,clock=0,msg="",msgTime=0;
+let audio;
+const levels=[
+{
+ name:"Стажировка",
+ time:100,
+ holes:[[450,150,70],[650,550,70]],
+ walls:[[480,250,55,190]],
+ rotors:[],
+ goal:[980,350]
+},
+{
+ name:"Не трогай красное",
+ time:105,
+ holes:[[345,500,80],[740,180,80]],
+ walls:[[490,80,45,160],[490,460,45,170]],
+ rotors:[[530,350,110,2]],
+ goal:[980,520]
+},
+{
+ name:"Отдел утилизации",
+ time:120,
+ holes:[[360,160,85],[540,530,90],[800,340,65]],
+ walls:[[300,300,55,150],[670,180,45,180]],
+ rotors:[[480,290,105,-2.3],[810,530,85,3]],
+ goal:[980,150]
+},
+{
+ name:"Жабий апокалипсис",
+ time:140,
+ holes:[[365,350,70],[620,170,75],[720,530,80]],
+ walls:[[485,300,45,135],[815,180,45,150]],
+ rotors:[[320,160,90,2.7],[550,480,115,-2.4],
+ [780,365,100,3]],
+ goal:[990,350]
+}
+];
 
-Проблема в том, что жаба весит полтонны, а вы привязаны к ней эластичными верёвками.
+function sound(f,d=.1,type="sine",vol=.04){
+ if(!audio)return;
+ let o=audio.createOscillator(),v=audio.createGain();
+ o.type=type;o.frequency.value=f;
+ o.connect(v);v.connect(audio.destination);
+ v.gain.setValueAtTime(vol,audio.currentTime);
+ v.gain.exponentialRampToValueAtTime(.0001,audio.currentTime+d);
+ o.start();o.stop(audio.currentTime+d);
+}
 
-Что будет происходить в игре
-🪢 Физика верёвок — каждый игрок тянет груз в свою сторону.
-💥 Столкновения — можно случайно запустить друга в препятствие.
-🐸 Живая жаба — реагирует на удары и прыгает, когда злится.
-🕳️ Пропасти — игроки могут упасть в бездну.
-🚀 Рывки — позволяют резко ускориться.
-🌀 Вращающиеся препятствия.
-❤️ Общие жизни на всю команду.
-⏱️ Ограниченное время.
-🏆 Несколько уровней с возрастающей сложностью.
-🎮 Первая игровая версия
-Я подготовил браузерный прототип, в который можно играть с друзьями за одним компьютером. Он не требует установки игрового движка, библиотек или дополнительных файлов.
+addEventListener("keydown",e=>{
+ if(running&&controls.flat().includes(e.code))e.preventDefault();
+ keys[e.code]=true;
+ if(e.code==="Escape"&&running){
+  running=false;
+  showMenu("ПАУЗА","Жаба ждёт.",
+  '<button onclick="resume()">Продолжить</button>'+
+  '<button onclick="location.reload()">В меню</button>');
+ }
+});
+addEventListener("keyup",e=>keys[e.code]=false);
+addEventListener("blur",()=>{
+ for(let k in keys)keys[k]=false;
+});
 
-Управление
-Игрок	Передвижение	Рывок
-🔵 Синий	WASD	Пробел
-🔴 Красный	Стрелки	Enter
-🟢 Зелёный	IJKL	O
-🟡 Жёлтый	TFGH	R
+function showMenu(title,desc,buttons){
+ menu.style.display="flex";
+ document.getElementById("title").textContent=title;
+ document.getElementById("subtitle").textContent="";
+ document.getElementById("description").textContent=desc;
+ document.getElementById("buttons").innerHTML=buttons;
+}
+function resume(){
+ menu.style.display="none";running=true;
+}
+function start(n){
+ if(!audio){
+  const AC=window.AudioContext||window.webkitAudioContext;
+  if(AC)audio=new AC();
+ }
+ if(audio)audio.resume();
+ count=n;level=0;lives=5;score=0;
+ loadLevel();
+}
+function body(x,y,r){
+ return {x,y,r,vx:0,vy:0,inv:0,hit:0};
+}
+function spawn(){
+ frog={...body(165,350,35),anger:0};
+ players=[];
+ for(let i=0;i<count;i++){
+  let a=i*Math.PI*2/count+Math.PI/2;
+  players.push({
+   ...body(165+Math.cos(a)*75,350+Math.sin(a)*75,18),
+   id:i,cd:0,pressed:false
+  });
+ }
+}
+function loadLevel(){
+ spawn();
+ time=levels[level].time;
+ particles=[];clock=0;shake=0;
+ menu.style.display="none";running=true;
+ announce("УРОВЕНЬ "+(level+1)+": "+levels[level].name);
+ sound(440,.15);
+}
+function announce(s){
+ msg=s;msgTime=2.4;
+}
+function burst(x,y,color,n=15){
+ for(let i=0;i<n;i++){
+  let a=Math.random()*Math.PI*2,s=Math.random()*230;
+  particles.push({
+   x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,
+   color,t:.25+Math.random()*.5
+  });
+ }
+}
+function lose(text){
+ lives--;shake=14;
+ sound(90,.4,"sawtooth");
+ if(lives<=0){
+  running=false;
+  showMenu("ЖАБА ПОТЕРЯНА!", "Ваш счёт: "+score,
+  '<button onclick="start('+count+')">Ещё раз</button>'+
+  '<button onclick="location.reload()">В меню</button>');
+  return;
+ }
+ spawn();
+ announce(text);
+}
+function win(){
+ score+=Math.ceil(time)*10+500;
+ running=false;
+ sound(740,.4);
+ setTimeout(()=>sound(980,.4),150);
+ if(level===levels.length-1){
+  showMenu("ДОСТАВЛЕНО!","Вы спасли жабу! Очки: "+score,
+  '<button onclick="start('+count+')">Новая игра</button>');
+ }else{
+  level++;
+  showMenu("УСПЕХ!","Жаба всё ещё жива. Очки: "+score,
+  '<button onclick="loadLevel()">Следующий уровень →</button>');
+ }
+}
+function circle(x,y,r,c){
+ g.beginPath();g.arc(x,y,r,0,Math.PI*2);
+ g.fillStyle=c;g.fill();
+}
+function rect(x,y,w,h,c,r=8){
+ g.fillStyle=c;g.beginPath();
+ g.roundRect(x,y,w,h,r);g.fill();
+}
+function text(s,x,y,size=18,c="#fff",align="center"){
+ g.fillStyle=c;g.font="900 "+size+"px Arial";
+ g.textAlign=align;g.textBaseline="middle";
+ g.fillText(s,x,y);
+}
+function line(x,y,X,Y,c,w){
+ g.strokeStyle=c;g.lineWidth=w;g.lineCap="round";
+ g.beginPath();g.moveTo(x,y);g.lineTo(X,Y);g.stroke();
+}
+function clamp(n,a,b){return Math.max(a,Math.min(b,n))}
+function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}
+function impact(o,nx,ny){
+ let speed=o.vx*nx+o.vy*ny;
+ if(speed<0){
+  o.vx-=1.45*speed*nx;
+  o.vy-=1.45*speed*ny;
+  if(speed<-170&&o.hit<=0){
+   o.hit=.25;shake=Math.max(shake,4);
+   sound(120,.09,"triangle");
+   burst(o.x,o.y,"#ffe589",7);
+   if(o===frog)frog.anger+=24;
+  }
+ }
+}
+function wall(o,w){
+ let [x,y,a,b]=w;
+ let X=clamp(o.x,x,x+a),Y=clamp(o.y,y,y+b);
+ let dx=o.x-X,dy=o.y-Y,d=Math.hypot(dx,dy);
+ if(d<o.r&&d>0){
+  let nx=dx/d,ny=dy/d;
+  o.x+=nx*(o.r-d);o.y+=ny*(o.r-d);
+  impact(o,nx,ny);
+ }else if(d===0){
+  let sides=[o.x-x,x+a-o.x,o.y-y,y+b-o.y];
+  let k=sides.indexOf(Math.min(...sides));
+  if(k===0)o.x=x-o.r;
+  if(k===1)o.x=x+a+o.r;
+  if(k===2)o.y=y-o.r;
+  if(k===3)o.y=y+b+o.r;
+ }
+}
+function rotor(o,r){
+ let [x,y,len,s]=r,a=clock*s;
+ let ux=Math.cos(a),uy=Math.sin(a);
+ let t=clamp((o.x-x)*ux+(o.y-y)*uy,-len,len);
+ let X=x+t*ux,Y=y+t*uy;
+ let dx=o.x-X,dy=o.y-Y;
+ let d=Math.hypot(dx,dy);
+ if(d<o.r+10){
+  let nx=d>.01?dx/d:-uy,ny=d>.01?dy/d:ux;
+  o.x+=nx*(o.r+10-d);
+  o.y+=ny*(o.r+10-d);
+  if(o.hit<=0){
+   o.vx=nx*300-uy*t*s;
+   o.vy=ny*300+ux*t*s;
+   o.hit=.3;shake=8;
+   if(o===frog)frog.anger+=30;
+   burst(o.x,o.y,"#ff697c");
+   sound(155,.12,"square",.025);
+  }
+ }
+}
+function collide(a,b){
+ let dx=b.x-a.x,dy=b.y-a.y;
+ let d=Math.hypot(dx,dy);
+ if(d>=a.r+b.r)return;
+ let nx=d?dx/d:1,ny=d?dy/d:0;
+ let overlap=a.r+b.r-d;
+ let wa=a===frog?.35:1,wb=b===frog?.35:1;
+ let sum=wa+wb;
+ a.x-=nx*overlap*wa/sum;
+ a.y-=ny*overlap*wa/sum;
+ b.x+=nx*overlap*wb/sum;
+ b.y+=ny*overlap*wb/sum;
+ let v=(b.vx-a.vx)*nx+(b.vy-a.vy)*ny;
+ if(v<0){
+  let j=-1.45*v/sum;
+  a.vx-=nx*j*wa;a.vy-=ny*j*wa;
+  b.vx+=nx*j*wb;b.vy+=ny*j*wb;
+ }
+}
+function update(dt){
+ clock+=dt;time-=dt;
+ msgTime-=dt;
+ shake=Math.max(0,shake-dt*30);
+ let L=levels[level];
+ if(time<=0){
+  time=L.time;
+  lose("Время вышло!");return;
+ }
+ for(let p of players){
+  let k=controls[p.id];
+  let x=(keys[k[3]]?1:0)-(keys[k[2]]?1:0);
+  let y=(keys[k[1]]?1:0)-(keys[k[0]]?1:0);
+  let len=Math.hypot(x,y)||1;
+  x/=len;y/=len;
+  p.vx+=x*1300*dt;p.vy+=y*1300*dt;
+  p.cd=Math.max(0,p.cd-dt);
+  if(keys[k[4]]&&!p.pressed&&p.cd<=0&&(x||y)){
+   p.vx+=x*590;p.vy+=y*590;
+   p.cd=2;
+   burst(p.x,p.y,colors[p.id]);
+   sound(420,.13,"triangle");
+  }
+  p.pressed=!!keys[k[4]];
+  let dx=p.x-frog.x,dy=p.y-frog.y;
+  let d=Math.hypot(dx,dy)||1;
+  if(d>83){
+   let force=Math.min((d-83)*17,1800);
+   let fx=dx/d*force*dt,fy=dy/d*force*dt;
+   p.vx-=fx;p.vy-=fy;
+   frog.vx+=fx*.7;frog.vy+=fy*.7;
+  }
+ }
+ frog.anger=Math.max(0,frog.anger-dt*2);
+ if(frog.anger>=100){
+  frog.anger=0;
+  frog.vx+=(Math.random()-.5)*850;
+  frog.vy+=(Math.random()-.5)*850;
+  for(let p of players){
+   let a=Math.atan2(p.y-frog.y,p.x-frog.x);
+   p.vx+=Math.cos(a)*450;p.vy+=Math.sin(a)*450;
+  }
+  announce("КВА-А-А! ЖАБА В ЯРОСТИ!");
+  sound(75,.4,"sawtooth");shake=18;
+  burst(frog.x,frog.y,"#c6ff67",40);
+ }
+ let all=[frog,...players];
+ for(let o of all){
+  o.hit-=dt;o.inv-=dt;
+  let drag=Math.exp(-(o===frog?3.5:5.3)*dt);
+  o.vx*=drag;o.vy*=drag;
+  o.x+=o.vx*dt;o.y+=o.vy*dt;
+  if(o.x<22+o.r){o.x=22+o.r;impact(o,1,0)}
+  if(o.x>1078-o.r){o.x=1078-o.r;impact(o,-1,0)}
+  if(o.y<75+o.r){o.y=75+o.r;impact(o,0,1)}
+  if(o.y>677-o.r){o.y=677-o.r;impact(o,0,-1)}
+  L.walls.forEach(w=>wall(o,w));
+  L.rotors.forEach(r=>rotor(o,r));
+ }
+ for(let i=0;i<all.length;i++)
+  for(let j=i+1;j<all.length;j++)
+   collide(all[i],all[j]);
+
+ for(let o of all){
+  for(let [x,y,r] of L.holes){
+   if(Math.hypot(o.x-x,o.y-y)<r-o.r*.3&&o.inv<=0){
+    burst(o.x,o.y,"#ac82ff",25);
+    if(o===frog){
+     lose("ЖАБА УЛЕТЕЛА В БЕЗДНУ!");return;
+    }
+    lives--;shake=10;
+    sound(100,.3,"triangle");
+    if(lives<=0){
+     lives=1;lose("");return;
+    }
+    o.x=frog.x;o.y=frog.y;
+    o.vx=0;o.vy=0;o.inv=2;
+    announce("Игрок "+(o.id+1)+" потерял равновесие!");
+   }
+  }
+ }
+ let [gx,gy]=L.goal;
+ if(Math.hypot(frog.x-gx,frog.y-gy)<57){
+  win();return;
+ }
+ for(let p of particles){
+  p.x+=p.vx*dt;p.y+=p.vy*dt;
+  p.t-=dt;p.vx*=.97;p.vy*=.97;
+ }
+ particles=particles.filter(p=>p.t>0);
+}
+function drawFrog(){
+ let f=frog;
+ g.save();g.translate(f.x,f.y);
+ g.rotate(clamp(f.vx*.0008,-.25,.25));
+ circle(0,9,36,"#0005");
+ circle(-30,15,13,"#62ac47");
+ circle(30,15,13,"#62ac47");
+ circle(0,0,35,f.hit>0?"#ffe971":"#8ee55c");
+ circle(0,10,25,"#baf58c");
+ for(let x of [-19,19]){
+  circle(x,-23,16,"#75cf4f");
+  circle(x,-24,12,"white");
+  circle(x+clamp(f.vx*.012,-5,5),-24,6,"#1b2630");
+  circle(x-2,-27,2,"white");
+ }
+ circle(-25,4,5,"#f7948d");
+ circle(25,4,5,"#f7948d");
+ g.strokeStyle="#294626";g.lineWidth=3;
+ g.beginPath();
+ if(f.anger>65){
+  g.arc(0,13,9,Math.PI,Math.PI*2);
+ }else{
+  g.arc(0,1,10,0,Math.PI);
+ }
+ g.stroke();
+ g.restore();
+ if(f.anger>5){
+  rect(f.x-28,f.y-55,56,7,"#181b2f",4);
+  rect(f.x-28,f.y-55,56*f.anger/100,7,"#ff7777",4);
+ }
+}
+function drawPlayer(p){
+ let c=colors[p.id];
+ g.save();
+ g.translate(p.x,p.y);
+ if(p.inv>0&&Math.sin(clock*20)>0)g.globalAlpha=.5;
+ circle(0,6,19,"#0005");
+ let walk=Math.sin(clock*18+p.id)*Math.min(5,
+  Math.hypot(p.vx,p.vy)*.025);
+ circle(-9,13+walk,7,"#17182d");
+ circle(9,13-walk,7,"#17182d");
+ circle(0,0,19,c);
+ rect(-15,-11,30,18,"#18243b",8);
+ let ox=clamp(p.vx*.01,-4,4);
+ circle(-6+ox,-3,3.5,"white");
+ circle(6+ox,-3,3.5,"white");
+ text("P"+(p.id+1),0,-32,14,c);
+ if(p.cd>0){
+  rect(-15,25,30,5,"#151629",3);
+  rect(-15,25,30*(1-p.cd/2),5,c,3);
+ }
+ g.restore();
+}
+function draw(){
+ let L=levels[level];
+ g.fillStyle="#111426";g.fillRect(0,0,W,H);
+ g.save();
+ g.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);
+ rect(12,65,1076,623,"#3a405f",20);
+ rect(22,75,1056,602,"#242944",15);
+ for(let x=35;x<1080;x+=45)
+  for(let y=88;y<678;y+=45)
+   circle(x,y,1.6,"#393e5d");
+
+ text("СЕКТОР 0"+(level+1),550,350,72,"#ffffff08");
+ let [gx,gy]=L.goal;
+ circle(gx,gy,69,"#53ff9b16");
+ circle(gx,gy,56,"#49e49c35");
+ g.strokeStyle="#6dffb4";g.lineWidth=5;
+ g.beginPath();
+ g.arc(gx,gy,60+Math.sin(clock*4)*3,0,Math.PI*2);
+ g.stroke();
+ for(let i=0;i<10;i++){
+  let a=clock*2+i*Math.PI/5;
+  circle(gx+Math.cos(a)*60,gy+Math.sin(a)*60,4,"#ceffe0");
+ }
+ text("ВЫХОД",gx,gy,18,"#9dffca");
+
+ for(let [x,y,r] of L.holes){
+  circle(x,y,r+6,"#7654b0");
+  circle(x,y,r,"#0b081a");
+  for(let i=0;i<14;i++){
+   let a=i*.449+clock*.5;
+   circle(x+Math.cos(a)*r*.75,y+Math.sin(a)*r*.75,2,"#7846cf");
+  }
+  text("☠",x,y,35,"#8d6ac3");
+ }
+ for(let [x,y,w,h] of L.walls){
+  rect(x,y+7,w,h,"#14172b",7);
+  rect(x,y,w,h,"#59617e",7);
+  rect(x+5,y+5,w-10,h-10,"#424967",5);
+  for(let yy=y+13;yy<y+h-5;yy+=24){
+   line(x+8,yy,x+w-8,yy,"#5a6180",3);
+  }
+ }
+ for(let [x,y,len,s] of L.rotors){
+  let a=clock*s;
+  let dx=Math.cos(a)*len,dy=Math.sin(a)*len;
+  line(x-dx,y-dy,x+dx,y+dy,"#872f49",25);
+  line(x-dx,y-dy,x+dx,y+dy,"#ff657c",17);
+  circle(x,y,19,"#20243b");
+  circle(x,y,10,"#ffbf67");
+  circle(x+dx,y+dy,12,"#ffdd91");
+  circle(x-dx,y-dy,12,"#ffdd91");
+ }
+ for(let p of players){
+  let d=dist(p,frog);
+  line(p.x,p.y,frog.x,frog.y,"#13152b",7);
+  line(p.x,p.y,frog.x,frog.y,
+   d>160?"#ff6379":colors[p.id],3.5);
+ }
+ drawFrog();
+ players.forEach(drawPlayer);
+ for(let p of particles){
+  g.globalAlpha=clamp(p.t*3,0,1);
+  circle(p.x,p.y,4,p.color);
+ }
+ g.globalAlpha=1;
+ g.restore();
+
+ rect(15,10,1070,46,"#1d2139",14);
+ text("🐸  "+(level+1)+"/"+levels.length,36,33,21,"#baff66","left");
+ text(L.name,220,33,18,"#dddfff");
+ text("♥ "+lives,410,33,24,"#ff6a83");
+ text("⏱ "+Math.ceil(time),550,33,23,time<15?"#ff627a":"#fff");
+ text("ОЧКИ: "+score,740,33,18,"#ffdc75");
+ text("ESC — ПАУЗА",1058,33,15,"#a0a5c7","right");
+ if(msgTime>0){
+  g.globalAlpha=clamp(msgTime*2,0,1);
+  rect(245,88,610,45,"#12152fee",14);
+  text(msg,550,111,21,"#e2ffac");
+  g.globalAlpha=1;
+ }
+}
+
+let last=performance.now();
+function loop(now){
+ let dt=Math.min((now-last)/1000,.04);
+ last=now;
+ if(running){
+  let steps=Math.ceil(dt/.008);
+  for(let i=0;i<steps&&running;i++)update(dt/steps);
+  draw();
+ }
+ requestAnimationFrame(loop);
+}
+spawn();draw();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
