@@ -1,5 +1,4 @@
 #include <iostream>
-#include <fstream>
 #include <string>
 #include <cctype>
 
@@ -8,27 +7,21 @@ using namespace std;
 int main() {
     setlocale(LC_ALL, "Russian");
 
-    ifstream in("input.txt");
-    if (!in.is_open()) {
-        cout << "Не удалось открыть файл input.txt" << endl;
-        return 1;
-    }
-
-    ofstream out("output.txt");
-    if (!out.is_open()) {
-        cout << "Не удалось создать файл output.txt" << endl;
-        return 1;
-    }
+    cout << "Введите текст (для завершения введите пустую строку и нажмите Enter):\n";
 
     string line;
     bool newSentence = true; // В начале текста начинается первое предложение
 
-    while (getline(in, line)) {
+    while (getline(cin, line)) {
+        if (line.empty()) {
+            break;
+        }
+
         for (size_t i = 0; i < line.size(); i++) {
             unsigned char ch = static_cast<unsigned char>(line[i]);
 
             if (ch == '.') {
-                newSentence = true; // После точки следующее предложение
+                newSentence = true; // После точки начинается следующее предложение
             } else if (isalpha(ch)) {
                 if (newSentence) {
                     line[i] = static_cast<char>(toupper(ch));
@@ -38,12 +31,9 @@ int main() {
                 }
             }
         }
-        out << line << '\n';
+
+        cout << "Результат: " << line << '\n';
     }
 
-    in.close();
-    out.close();
-
-    cout << "Готово. Результат записан в output.txt" << endl;
     return 0;
 }
