@@ -10,6 +10,7 @@ const
 type
   TComplexMatrix = array[1..MaxN, 1..MaxN] of TComplex;
 
+function MatrixNormFrobenius(const A: TComplexMatrix; n: integer): real;
 procedure MenuComplMatr;
 
 implementation
@@ -126,6 +127,19 @@ begin
       Res[i, j] := MulComplex(A[i, j], z);
 end;
 
+function MatrixNormFrobenius(const A: TComplexMatrix; n: integer): real;
+var
+  i, j: integer;
+  sumSq: real;
+begin
+  // ||A||_F = sqrt( sum( Re(a_ij)^2 + Im(a_ij)^2 ) )
+  sumSq := 0.0;
+  for i := 1 to n do
+    for j := 1 to n do
+      sumSq := sumSq + sqr(A[i, j].Re) + sqr(A[i, j].Im);
+  Result := sqrt(sumSq);
+end;
+
 procedure ExpMatrixTaylor(const A: TComplexMatrix; var Res: TComplexMatrix; n: integer; eps: real);
 var
   Term, NextTerm: TComplexMatrix;
@@ -163,7 +177,7 @@ begin
       end;
 
     inc(k);
-  until (maxElem < eps) or (k > 150);
+  until (maxElem < eps);
 end;
 
 procedure MenuComplMatr;
@@ -183,12 +197,13 @@ begin
     writeLn('3. Умножение матриц (A * B)');
     writeLn('4. Умножение матрицы на комплексное число (A * z)');
     writeLn('5. Экспонента матрицы e^A (ряд Тейлора)');
-    writeLn('6. Назад в главное меню');
+    writeLn('6. Норма матрицы ||A||_F (Фробениуса)');
+    writeLn('7. Назад в главное меню');
     write('Выберите действие: ');
     readLn(Choice);
     writeLn;
 
-    if (Choice >= 1) and (Choice <= 5) then
+    if (Choice >= 1) and (Choice <= 6) then
     begin
       write('Введите размер квадратной матрицы N (например, 5; от 1 до ', MaxN, '): ');
       readLn(n);
@@ -246,6 +261,12 @@ begin
           Wait;
         end;
       6:
+        begin
+          InputMatrix(A, n, 'Введите матрицу A:');
+          writeLn('Норма матрицы ||A||_F = ', MatrixNormFrobenius(A, n):0:4);
+          Wait;
+        end;
+      7:
         Ok := false;
     else
       begin
