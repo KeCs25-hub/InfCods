@@ -10,6 +10,8 @@ const
 type
   TComplexVector = array[1..MaxN] of TComplex;
 
+procedure CrossProductCompl(const A, B: TComplexVector; var Res: TComplexVector);
+function MixedProductCompl(const A, B, C: TComplexVector): TComplex;
 procedure MenuComplVect;
 
 implementation
@@ -102,12 +104,32 @@ begin
   Result := sqrt(sumSq);
 end;
 
+procedure CrossProductCompl(const A, B: TComplexVector; var Res: TComplexVector);
+begin
+  // [A x B] для 3D-векторов:
+  // c1 = a2*b3 - a3*b2
+  // c2 = a3*b1 - a1*b3
+  // c3 = a1*b2 - a2*b1
+  Res[1] := SubComplex(MulComplex(A[2], B[3]), MulComplex(A[3], B[2]));
+  Res[2] := SubComplex(MulComplex(A[3], B[1]), MulComplex(A[1], B[3]));
+  Res[3] := SubComplex(MulComplex(A[1], B[2]), MulComplex(A[2], B[1]));
+end;
+
+function MixedProductCompl(const A, B, C: TComplexVector): TComplex;
+var
+  BC: TComplexVector;
+begin
+  // (A, B, C) = A * [B x C]
+  CrossProductCompl(B, C, BC);
+  Result := DotProductCompl(A, BC, 3);
+end;
+
 procedure MenuComplVect;
 var
   Choice, n: integer;
   Ok: boolean;
-  v1, v2, res: TComplexVector;
-  z, dotRes: TComplex;
+  v1, v2, v3, res: TComplexVector;
+  z, scalarRes: TComplex;
 begin
   Ok := true;
   while Ok do
@@ -119,7 +141,9 @@ begin
     writeLn('3. Умножение вектора на комплексное число (v * z)');
     writeLn('4. Скалярное произведение векторов (v1 * v2)');
     writeLn('5. Вычисление модуля (длины) вектора ||v||');
-    writeLn('6. Назад в главное меню');
+    writeLn('6. Векторное произведение [v1 x v2] (для N = 3)');
+    writeLn('7. Смешанное произведение (v1, v2, v3) (для N = 3)');
+    writeLn('8. Назад в главное меню');
     write('Выберите действие: ');
     readLn(Choice);
     writeLn;
@@ -168,9 +192,9 @@ begin
         begin
           InputComplexVector(v1, n, 'Введите первый вектор v1:');
           InputComplexVector(v2, n, 'Введите второй вектор v2:');
-          dotRes := DotProductCompl(v1, v2, n);
+          scalarRes := DotProductCompl(v1, v2, n);
           write('Скалярное произведение (v1 * v2) = ');
-          PrintComplex(dotRes);
+          PrintComplex(scalarRes);
           Wait;
         end;
       5:
@@ -180,6 +204,25 @@ begin
           Wait;
         end;
       6:
+        begin
+          InputComplexVector(v1, 3, 'Введите первый комплексный 3D-вектор v1:');
+          InputComplexVector(v2, 3, 'Введите второй комплексный 3D-вектор v2:');
+          CrossProductCompl(v1, v2, res);
+          write('Векторное произведение [v1 x v2] = ');
+          PrintComplexVector(res, 3);
+          Wait;
+        end;
+      7:
+        begin
+          InputComplexVector(v1, 3, 'Введите первый комплексный 3D-вектор v1:');
+          InputComplexVector(v2, 3, 'Введите второй комплексный 3D-вектор v2:');
+          InputComplexVector(v3, 3, 'Введите третий комплексный 3D-вектор v3:');
+          scalarRes := MixedProductCompl(v1, v2, v3);
+          write('Смешанное произведение (v1, v2, v3) = ');
+          PrintComplex(scalarRes);
+          Wait;
+        end;
+      8:
         Ok := false;
     else
       begin
